@@ -94,6 +94,42 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
 
+      - name: 拉 Amethyst 运行时并塞进 app（bundled，随包重签）
+        if: env.RESULT == 'ok'
+        run: |
+          set -euo pipefail
+          AME_URL="https://github.com/Taylen27/Amethyst-iOS/releases/download/1.2.0/Amethyst-1.2.0.ipa"
+          echo "下载 runtime 源: $AME_URL"
+          if [ ! -f amethyst.ipa ]; then
+            curl -L --retry 3 --retry-delay 2 --connect-timeout 20 -o amethyst.ipa "$AME_URL"
+          fi
+          ls -lh amethyst.ipa
+          rm -rf amethyst && mkdir -p amethyst
+          unzip -q amethyst.ipa -d amethyst
+          SRC=amethyst/Payload/AngelAuraAmethyst.app
+          APP=$(find build/DerivedData/Build/Products -maxdepth 3 -name 'FCL.app' -type d | head -1)
+          echo "APP=$APP"
+          mkdir -p "$APP/runtime"
+          cp -R "$SRC/java_runtimes" "$APP/runtime/"
+          cp -R "$SRC/Frameworks" "$APP/runtime/"
+          cp -R "$SRC/libs" "$APP/runtime/"
+          for d in libs_caciocavallo libs_caciocavallo17; do
+            if [ -d "$SRC/$d" ]; then cp -R "$SRC/$d" "$APP/runtime/"; fi
+          done
+          echo "=== runtime 体积 ==="
+          du -sh "$APP/runtime"
+          ls -1 "$APP/runtime"
+          echo "=== JDK 校验 ==="
+          for v in 8 17 21 25; do
+            d="$APP/runtime/java_runtimes/java-$v-openjdk"
+            if [ ! -d "$d" ]; then echo "::error::缺 java-$v-openjdk"; exit 1; fi
+            if [ -f "$d/lib/libjli.dylib" ] || [ -f "$d/lib/jli/libjli.dylib" ]; then
+              echo "java-$v ok ($(du -sh "$d" | cut -f1))"
+            else
+              echo "::error::java-$v 缺 libjli.dylib"; exit 1
+            fi
+          done
+
       - name: 打成 ipa（Payload/ 必须是小写目录名，zip 在仓库根执行）
         if: env.RESULT == 'ok'
         id: ipa

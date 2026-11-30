@@ -38,13 +38,17 @@
 - [x] T017 失败原因分五类：未装 StikDebug / 未连接隧道 / 未挂载 DDI / 无 get-task-allow / 系统不支持
 - [x] T018 每次进前台重新评估横幅，避免"绿条已消失但权限掉了"的状态错位
 
-### 1.4 首启下载多版本 JDK（T019–T024）
-- [ ] T019 首启状态机：`detectJIT →（必要时引导）→ runtimeCheck →（必要时下载）→ ready`
-- [ ] T020 JDK 清单与来源固化：java-8 / 17 / 21 / 25，URL + sha256 + 解压后体积写进代码常量
-- [ ] T021 下载队列：并发 2、单文件失败重试 3 次、整体失败可续
-- [ ] T022 实时进度：总百分比 + 当前文件名 + 速度 + 剩余时间（像 FCL 一样逐文件刷新）
-- [ ] T023 断点续传（HTTP Range）+ 镜像回退（主源 404/超时就换备源）
-- [ ] T024 校验（sha256 + 字节数）后原子解压到 `.app/runtime/`，写完成标记，下次跳过
+### 1.4 运行时随包打包（T019–T024）— 已改为 bundled，不再现场下载
+
+> **2026-11-30 用户修正**：现场下载解压的 JDK 没有签名，iOS 会拒绝加载（`code signature invalid`）。运行时必须打进 ipa、随 app 一起重签。来源用 `Taylen27/Amethyst-iOS` 1.2.0（该修复版自带最新 JDK）。
+> 已用 HTTP Range 读中央目录核实（ipa 215,286,120 B / 600 条目）：`java-8/17/21/25-openjdk` 四套齐全，另有 `Frameworks/`（lwjgl33、lwjgl34、libgl4es_114、libtinygl4angle、libMobileGL、libOSMesa.8、libopenal、libMoltenVK、libEGL/libGLESv2 等）与 `libs/`（launcher.jar、gson、patchjna_agent、arc_dns_injector）。
+
+- [x] T019 核实 Amethyst 1.2.0 内含 java-8/17/21/25 四套 JDK（Range 读中央目录，600 条目）
+- [ ] T020 CI：下载 `Amethyst-1.2.0.ipa`（215 MB）并解出 `java_runtimes/`、`Frameworks/`、`libs/`、`libs_caciocavallo*`
+- [ ] T021 CI：塞进 `FCL.app/runtime/`（随 app 重签，绕开签名问题）
+- [ ] T022 打包前校验：4 套 JDK 目录都在，每套有 `libjli.dylib`（java-8 在 `lib/jli/` 下）
+- [ ] T023 运行时定位器优先读 `<Bundle>/runtime/`，缺失才回落 Documents（真机上 Documents 必然加载失败）
+- [ ] T024 记录带 runtime 的 ipa 体积与 sha256，确认运行时真的进去了
 
 ### 1.5 收尾（T025）
 - [ ] T025 真机验证清单：TrollStore 装（有 get-task-allow）/ Sideloadly 重签 / 无 StikDebug / 未连隧道，四种组合各跑一遍并记录界面表现
