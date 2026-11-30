@@ -252,4 +252,27 @@ TrollStore 直装（自带 get-task-allow）；Sideloadly 勾「重签所有 Mac
 
 ---
 
+## 2026-11-30 · v0.1.1：运行时自检上线
+
+**run `46446848326`（commit `09aa12e`）：`syntax` + `ios` 全绿**，这次 ios 排队只用了 6 秒。
+
+### 新功能
+首页右上角心电图按钮 → `JDKDiagnosticsView`，进入即自动测。四关判据（`JDKProbe`）：目录存在 → libjli 存在（java-8 走 `lib/jli/`）→ Mach-O 头 `CF FA ED FE` → `dlopen(RTLD_NOW)` 成功。最后这关是「真能用」的唯一硬证据，失败显示 `dlerror()` 原文。每行附 `release` 的 JAVA_VERSION 与 libjli 字节数。
+
+### 产物
+```
+release  v0.1.1-jit-diag（prerelease）
+直链     https://github.com/mdy114514mdy/fcl-ios/releases/download/v0.1.1-jit-diag/FCL-v0.1.1-jit-diag.ipa
+大小     210,876,838 字节
+sha256   de77acf59b7f6e26388834725646351082aabe6c2018585ed14b93bb6b007ad9
+条目     472；主二进制 598,384 字节（比 v0.1.0 的 401,576 多出自检代码）
+远端校验 Content-Length 一致、前 1 MB sha256 相同（3f124585…b286）
+```
+注：主二进制里搜 `JAVA_VERSION` 是 missing——13 字节，命中 Swift small-string 优化，不是漏编。
+
+### 排队规则（用户定的）
+macos-15 超过 **72 秒**没分到 runner 就取消，别反复重试。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
