@@ -15,28 +15,28 @@
 > - 官方集成指南：`E:\deepseek\StikJIT_INTEGRATION.md`（22 KB，Part 1 = iOS 26 JIT 协议，Part 2 = 集成 StikDebug）
 
 ### 1.1 协议与前置条件（T001–T007）
-- [ ] T001 把两份参考资料的关键结论写进 `Sources/JIT/README.md`（本地存档，不入构建）
-- [ ] T002 第一版只做 **StikDebug URL scheme** 一种方式，不做 Built-in StikJIT / Wait for Debugger
-- [ ] T003 `Info.plist` 加 `LSApplicationQueriesSchemes` = `["stikdebug"]`（否则 canOpenURL 永远 false）
-- [ ] T004 侧载签名的 entitlements 确认含 `get-task-allow`（否则 JIT 必失败，错误信息要指出来）
-- [ ] T005 写 `JITCapability.probe()`：`mmap(PROT_READ|WRITE)` → `mprotect(PROT_READ|WRITE|EXEC)`，成功即 JIT 可用
-- [ ] T006 处理 probe 误判：连续 3 次 mprotect 成功才算 true；失败保留 errno 供日志
-- [ ] T007 写 `TXM/SPTM` 检测（present / not present / unknown），unknown 不当 absent 处理
+- [x] T001 把两份参考资料的关键结论写进 `Sources/JIT/README.md`（本地存档，不入构建）
+- [x] T002 第一版只做 **StikDebug URL scheme** 一种方式，不做 Built-in StikJIT / Wait for Debugger
+- [x] T003 `Info.plist` 加 `LSApplicationQueriesSchemes` = `["stikdebug"]`（否则 canOpenURL 永远 false）
+- [x] T004 侧载签名的 entitlements 确认含 `get-task-allow`（否则 JIT 必失败，错误信息要指出来）
+- [x] T005 写 `JITCapability.probe()`：`mmap(PROT_READ|WRITE)` → `mprotect(PROT_READ|WRITE|EXEC)`，成功即 JIT 可用
+- [x] T006 处理 probe 误判：连续 3 次 mprotect 成功才算 true；失败保留 errno 供日志
+- [x] T007 写 `TXM/SPTM` 检测（present / not present / unknown），unknown 不当 absent 处理
 
 ### 1.2 发起与回调（T008–T014）
-- [ ] T008 构造深链：`stikdebug://enable-jit?bundle-id=<Bundle.main.bundleIdentifier>&pid=<getpid()>`
-- [ ] T009 TXM present 时追加 `script-name=universal.js`（每个 app 写死一个脚本，不做运行时脚本选择）
-- [ ] T010 `canOpenURL("stikdebug://")` 判定 StikDebug 是否安装，未装走引导
-- [ ] T011 `UIApplication.open` 之后进入「等待回前台」状态（StikDebug 会重启目标 app）
-- [ ] T012 回前台后自动重测：`probe()` 轮询 5 s × 3 次，成功即算拿到
-- [ ] T013 冷启动也要重测一次（进程是新的，JIT 可能已继承）
-- [ ] T014 结果写入 `JITState`（unknown / granted / denied + 原因码），供 UI 与启动链读取
+- [x] T008 构造深链：`stikdebug://enable-jit?bundle-id=<Bundle.main.bundleIdentifier>&pid=<getpid()>`
+- [x] T009 TXM present 时追加 `script-name=universal.js`（每个 app 写死一个脚本，不做运行时脚本选择）
+- [x] T010 `canOpenURL("stikdebug://")` 判定 StikDebug 是否安装，未装走引导
+- [x] T011 `UIApplication.open` 之后进入「等待回前台」状态（StikDebug 会重启目标 app）
+- [x] T012 回前台后自动重测：`probe()` 轮询 5 s × 3 次，成功即算拿到
+- [x] T013 冷启动也要重测一次（进程是新的，JIT 可能已继承）
+- [x] T014 结果写入 `JITState`（unknown / granted / denied + 原因码），供 UI 与启动链读取
 
 ### 1.3 顶部状态条（T015–T018）
-- [ ] T015 组件 `JITBanner`：成功「✅已获取JIT权限」绿色，3 秒后自动淡出
-- [ ] T016 失败「❌未获取JIT权限」红色，**常驻不可关闭**，点击展开原因与解决步骤
-- [ ] T017 失败原因分五类：未装 StikDebug / 未连接隧道 / 未挂载 DDI / 无 get-task-allow / 系统不支持
-- [ ] T018 每次进前台重新评估横幅，避免"绿条已消失但权限掉了"的状态错位
+- [x] T015 组件 `JITBanner`：成功「✅已获取JIT权限」绿色，3 秒后自动淡出
+- [x] T016 失败「❌未获取JIT权限」红色，**常驻不可关闭**，点击展开原因与解决步骤
+- [x] T017 失败原因分五类：未装 StikDebug / 未连接隧道 / 未挂载 DDI / 无 get-task-allow / 系统不支持
+- [x] T018 每次进前台重新评估横幅，避免"绿条已消失但权限掉了"的状态错位
 
 ### 1.4 首启下载多版本 JDK（T019–T024）
 - [ ] T019 首启状态机：`detectJIT →（必要时引导）→ runtimeCheck →（必要时下载）→ ready`

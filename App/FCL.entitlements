@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 侧载签名必须带这一条，否则 StikDebug attach 后也无法打开可执行页 -->
+	<key>com.apple.security.get-task-allow</key>
+	<true/>
+	<!-- OpenJDK 需要 4GB 以上虚拟地址空间 -->
+	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
+	<true/>
+	<!-- 进游戏后内存占用会超过默认上限 -->
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
+</dict>
+</plist>

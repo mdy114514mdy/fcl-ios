@@ -15,6 +15,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
     SWIFT_OBJC_BRIDGING_HEADER: App/Bridging-Header.h
+    CODE_SIGN_ENTITLEMENTS: App/FCL.entitlements
     HEADER_SEARCH_PATHS:
       - $(SRCROOT)/Sources/Launch
 

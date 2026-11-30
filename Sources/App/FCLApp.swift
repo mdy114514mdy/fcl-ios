@@ -10,12 +10,24 @@ import SwiftUI
 @main
 struct FCLApp: App {
     @StateObject private var appState = AppState()
+    @StateObject private var jit = JITManager()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             HomeView()
                 .environmentObject(appState)
+                .environmentObject(jit)
                 .preferredColorScheme(.dark)
+                .task {
+                    // 冷启动先探一次：已经带 JIT 的进程会直接亮绿条
+                    jit.refresh(flashOnSuccess: true)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    // 从 StikDebug 回来（或切前台）都重新探测；只有新拿到才亮绿条
+                    jit.refresh(flashOnSuccess: false)
+                }
         }
     }
 }

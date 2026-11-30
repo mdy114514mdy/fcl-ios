@@ -14,6 +14,7 @@ struct HomeView: View {
                 Theme.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
+                    JITBanner()
                     header
                     instanceList
                     footer
