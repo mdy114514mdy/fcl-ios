@@ -164,4 +164,28 @@
 
 ---
 
+## 2026-11-30 · 阶段1 前 18 条落地，CI 首次全绿
+
+**run `46439745201` / commit `1019f16`：`syntax` + `ios` 两个 job 全部 success。**
+
+### 首次失败与修法（重要）
+- 报错：`JITCapability.swift:39 cannot find 'SecTaskCreateFromSelf' in scope`、`cannot find 'SecTaskCopyValueForEntitlement'`。这两个是 Security.framework 里**没暴露给 Swift** 的 C API。
+- 修法：新建 `App/EntitlementProbe.m`，`typedef struct __SecTask *SecTaskRef;` + extern 声明原型，实现 `BOOL FCLHasGetTaskAllow(void)`；`App/Bridging-Header.h` 暴露给 Swift；`JITCapability.hasGetTaskAllow()` 直接调它；`project.yml` 显式 `-framework Security`。
+
+### 产物（Debug 版，已作废，仅存档）
+- ipa 156,876 B，sha256 `186df62791ffbed8c618a72833090f81d92915962a17a5db320a5b67ae5b6751`，8 条目全在 `Payload/`。
+
+### 一个必须知道的构建行为
+Debug 构建的主二进制只有 **71,800 B**，是 Previews 的 stub（`com.apple.Previews.StubExecutor`、`@rpath/FCL.debug.dylib`）；**真实代码在 `FCL.debug.dylib`（595,776 B）**，里面能搜到 `stikdebug` / `enable-jit` / `universal.js` / `FCLHasGetTaskAllow`。这是 Xcode 16 的 `ENABLE_DEBUG_DYLIB` 默认行为，不是代码没编进去。
+
+### 因此 CI 改成 Release
+- `-configuration Release`，产物路径 `Release-iphoneos/FCL.app`，ipa 改名 `FCL-release-unsigned.ipa`，artifact 名 `FCL-release-ipa`。
+- 目的：装到手机上不要多一层 debug dylib，重签工具（Sideloadly/TrollStore）也不会遇到 stub 结构。
+- `project.yml` 给 `Sources` 加 `excludes: ["**/*.md"]`，避免 `Sources/JIT/README.md` 被打进 app 包。
+
+### 待办
+- T019–T025（首启下载 4 套 JDK）仍卡在「下整包 vs 只取条目」的二选一。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入

@@ -71,7 +71,7 @@ jobs:
           xcodebuild \
             -project FCL.xcodeproj \
             -scheme FCL \
-            -configuration Debug \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -105,25 +105,25 @@ jobs:
           mkdir -p Payload dist
           cp -R "$APP" Payload/
           # 根目录必须叫 Payload，否则 Sideloadly / SideStore 找不到 app
-          zip -qry dist/FCL-unsigned.ipa Payload
-          ls -lh dist/FCL-unsigned.ipa
-          unzip -l dist/FCL-unsigned.ipa | head -6
-          echo "IPA_SHA256=$(shasum -a 256 dist/FCL-unsigned.ipa | cut -d' ' -f1)" >> "$GITHUB_ENV"
-          echo "IPA_BYTES=$(stat -f%z dist/FCL-unsigned.ipa)" >> "$GITHUB_ENV"
+          zip -qry dist/FCL-release-unsigned.ipa Payload
+          ls -lh dist/FCL-release-unsigned.ipa
+          unzip -l dist/FCL-release-unsigned.ipa | head -6
+          echo "IPA_SHA256=$(shasum -a 256 dist/FCL-release-unsigned.ipa | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "IPA_BYTES=$(stat -f%z dist/FCL-release-unsigned.ipa)" >> "$GITHUB_ENV"
 
       - name: 上传 .app
         if: env.RESULT == 'ok'
         uses: actions/upload-artifact@v4
         with:
           name: FCL-unsigned-app
-          path: build/DerivedData/Build/Products/Debug-iphoneos/FCL.app
+          path: build/DerivedData/Build/Products/Release-iphoneos/FCL.app
 
       - name: 上传 .ipa
         if: env.RESULT == 'ok'
         uses: actions/upload-artifact@v4
         with:
-          name: FCL-unsigned-ipa
-          path: dist/FCL-unsigned.ipa
+          name: FCL-release-ipa
+          path: dist/FCL-release-unsigned.ipa
 
       - name: 产物摘要
         if: env.RESULT == 'ok'

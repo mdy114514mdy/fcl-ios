@@ -30,6 +30,8 @@ targets:
     sources:
       - path: App
       - path: Sources
+        excludes:
+          - "**/*.md"
       - path: Resources
         optional: true
     settings:
