@@ -17,3 +17,7 @@ dist/
 *.log
 local.properties
 .env
+
+# fclcore 构建产物
+fclcore/build/
+fclcore/.gradle/
