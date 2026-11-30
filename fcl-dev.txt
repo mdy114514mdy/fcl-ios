@@ -188,4 +188,25 @@ Debug 构建的主二进制只有 **71,800 B**，是 Previews 的 stub（`com.ap
 
 ---
 
+## 2026-11-30 · Release 包首次产出（可装机）
+
+**run `46441468558` / commit `29a21cd`：`syntax` + `ios` 全绿**（用户手动取消过一次 run 46440503522，重新 workflow_dispatch 后成功）。
+
+### 产物（Release，当前唯一可装机版本）
+```
+FCL-release-unsigned.ipa   94,151 字节
+sha256  b795b977d61a7be5f6662fcf5d5a17bb241cbd7c23e26f16151a676a39289cc0
+条目 5 个：Payload/、Payload/FCL.app/、FCL、Info.plist、PkgInfo
+主二进制 401,576 字节；无 FCL.debug.dylib（Release 正常）
+```
+
+### 一个会误导人的现象（已确认不是 bug）
+在主二进制里搜 `stikdebug` / `enable-jit` / `universal.js` 都 **missing**，但 `FCLHasGetTaskAllow`（19 字节）FOUND。
+原因：Swift 对 **≤15 字节的字符串字面量做 small-string 内联优化**，不写进 `__cstring`，而是编码进指令流。所以短字符串搜不到 ≠ 没编进去。核验时改用 ≥16 字节的标识符，或直接看行为。
+
+### 装机与观察点
+TrollStore 直装；Sideloadly 勾「重签所有 Mach-O」。首次进入应见红色「❌未获取JIT权限」常驻；点「重新申请」跳 StikDebug；它重启本 app 后回来应变绿「✅已获取JIT权限」并在 3 秒后消失。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
