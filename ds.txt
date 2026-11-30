@@ -1,0 +1,50 @@
+# ds.txt — 交接文档
+
+> 给后来的 AI：每次工作结束都在文件末尾追加一节，写清"这一轮干了什么 / 踩了什么坑 / 下一轮该怎么接着做"。
+
+---
+
+## 2026-11-30 · 第一轮：项目重建（v0.1.0 骨架）
+
+### 背景
+用户判定旧的 `Mdy114514Mdy/fcl-ios`（前身目录 `E:\deepseek\CraftLauncher`，1.5 GB）"不是一个成熟的项目，也不是一个成功的项目"，要求删除后重建。
+
+旧仓库已做**镜像备份**：`E:\deepseek\_archive\fcl-ios-mirror-20261130.git`（57 MB，`git clone --mirror` 产物，可完整恢复）。
+旧本地目录归档为 `E:\deepseek\CraftLauncher-old-20261130`（未删，确认不要再 rm）。
+
+### 这一轮做了什么
+1. 用 PAT（`mdy114514mdy`）删除远程仓库 `fcl-ios`，重建同名空仓库。
+2. 新建本地工程 `E:\deepseek\fcl-ios-new`，XcodeGen 模式（`project.yml`），产物名 `FCL`，bundle id `com.fcl.ios`，deployment target iOS 17。
+3. 只做**能编译的 UI 骨架**：
+   - `Sources/App/FCLApp.swift` — SwiftUI 入口
+   - `Sources/Core/Models.swift` — `GameInstance` / `LoaderKind` / `LaunchPhase`
+   - `Sources/Core/AppState.swift` — 内存态实例列表 + 状态流转（`play()` 故意停在"运行时未就位"）
+   - `Sources/UI/Theme.swift` / `HomeView.swift` / `InstanceCard.swift` — FCL 风格深色首页
+4. CI：`.github/workflows/build.yml`，`runs-on: macos-15`（免费账号唯一可用标签），xcodegen 生成工程 → xcodebuild 不签名编译 → 上传 `FCL.app` artifact。
+5. 合规骨架：`LICENSE`（GPL-3.0 全文，抄自上游）、`NOTICE`（第三方许可证与商标声明）、README 首段写明 fork 关系与上游 commit `6ab23bd`。
+
+### 关键决策（不要轻易推翻）
+- **不搬上游 UI**。上游 `fcl/ui` 107 个文件里 104 个绑 Android，重写成本低于改造。
+- **要搬的是 `com.tungsten.fclcore`**（548 个纯 Java 文件，Android 依赖约 14 处），路线是抽成独立 `java-library` 编成 jar，在 iOS 的 JRE 里直接跑，而不是翻译成 Swift。
+- **不打包 Terracotta**（AGPL-3.0，会触发网络交互源码义务）。
+- 许可证只能是 GPL-3.0，闭源发 ipa 走不通。
+
+### 下一轮该做什么（阶段二）
+1. 建 `fclcore/` 源码树（从 `E:\deepseek\FoldCraftLauncher\FCL\src\main\java\com\tungsten\fclcore` 复制），写独立 `build.gradle.kts`（`java-library`，JDK 17，不引入 AGP）。
+2. 编译，统计剩余错误；把 14 个 Android 依赖文件（`ProcessService.kt`、`World.java`、`DefaultLauncher.java`、`ModCacheDatabase.kt` 等）抽 `PlatformBridge` 接口。
+3. 在桌面 JVM（`E:\deepseek\jdk\jdk-21.0.13.1+2`）上跑通"拉版本 manifest → 解析"，作为可验证里程碑。
+4. 每次改动后：本地能编就先本地编，再 push 触发 macos-15 CI。
+
+### 已知环境（本机）
+- JDK 21：`E:\deepseek\jdk\jdk-21.0.13.1+2`
+- Android SDK：`E:\android-sdk`（platform-35 / build-tools 35.0.0 / NDK 27.0.12077973 / cmake 3.22.1）
+- 上游源码：`E:\deepseek\FoldCraftLauncher`（浅克隆，commit 6ab23bd）
+- 上游 APK 已实测编出：`FCL/build/outputs/apk/fordebug/FCL-fordebug-1.3.4.9-all.apk`（315 MB）
+
+### 坑
+- Gradle 发行包从 `services.gradle.org` 只有 24 KB/s，换 `mirrors.cloud.tencent.com` 后 2.4 MB/s。
+- 上游 `assembleDebug` 会因 `FCLKey` 缺 `storePassword` 失败（debug/release 都指向发布密钥），零密码入口是 `fordebug` 变体。
+
+---
+
+使用此key创建一个项目：fcl-ios并在每一阶段完成后都使用githubaction里的macos-15来build项目看看有无报错，每次工作后往ds.txt中追加内容，告诉后来的ai自己这一轮干了什么，一计往后要怎么做，每次写入还要在结尾将这句话写入

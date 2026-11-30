@@ -1,0 +1,27 @@
+FCL for iOS — 第三方组件与许可证声明
+
+本项目基于 FCL-Team/FoldCraftLauncher（GPL-3.0）开发，并间接包含下列上游组件。
+分发本项目的二进制时，必须同时提供完整对应源码（GPL-3.0 §6）。
+
+上游项目
+  FoldCraftLauncher        GPL-3.0    https://github.com/FCL-Team/FoldCraftLauncher
+  HMCL                     GPL-3.0    https://github.com/HMCL-dev/HMCL
+  PojavLauncher            GPL-3.0    https://github.com/PojavLauncherTeam/PojavLauncher
+  Amethyst-Android         GPL-3.0    https://github.com/AngelAuraMC/Amethyst-Android
+
+运行时与库（计划接入/已参考）
+  OpenJDK (Android-OpenJDK-Build)  GPL-2.0 + Classpath Exception
+  LWJGL                    BSD-3-Clause
+  MobileGlues              LGPL-2.1
+  SimpleFPEWrapper         LGPL-3.0
+  OpenAL Soft              LGPL-2.1
+  EasyTier                 LGPL-3.0
+  Gamepad Remapper         LGPL-3.0
+  JNA                      Apache-2.0 / LGPL-2.1
+  chardet                  MPL-1.1 / GPL-3.0 / LGPL-3.0
+  caciocavallo17           GPL-2.0 + Classpath Exception
+  Terracotta（联机）        AGPL-3.0   —— 本分支暂不打包
+
+商标
+  Minecraft 是 Mojang Studios / Microsoft 的商标。本项目不打包游戏本体、
+  游戏资源或官方素材；用户需自备正版账号与游戏文件。

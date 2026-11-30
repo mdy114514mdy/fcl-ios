@@ -1,0 +1,85 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    # 2026-11-26 实测：免费账号下只有 macos-15 能真正分到 runner
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 环境信息
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks | head -20
+          uname -a
+
+      - name: 安装 xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 生成工程
+        run: xcodegen generate --spec project.yml
+
+      - name: 源码统计
+        run: |
+          echo "swift: $(find Sources App -name '*.swift' | wc -l | tr -d ' ') files"
+          echo "lines: $(find Sources App -name '*.swift' -o -name '*.h' | xargs wc -l | tail -1)"
+
+      - name: 编译（不签名）
+        id: build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project FCL.xcodeproj \
+            -scheme FCL \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "(error:|warning: .*deprecated|BUILD SUCCEEDED|BUILD FAILED)" || true
+          echo "=== tail ==="
+          tail -30 build.log
+          if grep -q "BUILD SUCCEEDED" build.log; then
+            echo "RESULT=ok" >> "$GITHUB_ENV"
+          else
+            echo "RESULT=fail" >> "$GITHUB_ENV"
+          fi
+
+      - name: 产物清单
+        if: env.RESULT == 'ok'
+        run: |
+          APP=$(find build/DerivedData/Build/Products -maxdepth 3 -name 'FCL.app' -type d | head -1)
+          echo "APP=$APP"
+          du -sh "$APP"
+          lipo -info "$APP/FCL" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
+
+      - name: 上传 .app
+        if: env.RESULT == 'ok'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FCL-unsigned
+          path: build/DerivedData/Build/Products/Debug-iphoneos/FCL.app
+
+      - name: 失败就红
+        if: env.RESULT != 'ok'
+        run: |
+          echo "::error::xcodebuild 失败，见 build.log"
+          exit 1

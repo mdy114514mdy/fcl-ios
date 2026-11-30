@@ -1,0 +1,19 @@
+# Xcode
+build/
+DerivedData/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcodeproj
+!*.xcodeproj/project.pbxproj
+
+# 产物
+dist/
+*.ipa
+*.app
+*.dSYM
+
+# 本地
+.DS_Store
+*.log
+local.properties
+.env
