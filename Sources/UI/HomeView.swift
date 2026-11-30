@@ -7,6 +7,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var state: AppState
+    @State private var showDiagnostics = false
 
     var body: some View {
         NavigationStack {
@@ -21,6 +22,9 @@ struct HomeView: View {
                 }
             }
             .navigationBarHidden(true)
+            .sheet(isPresented: $showDiagnostics) {
+                JDKDiagnosticsView()
+            }
         }
     }
 
@@ -35,14 +39,25 @@ struct HomeView: View {
                     .foregroundStyle(Theme.textDim)
             }
             Spacer()
-            Button {
-                state.addInstance()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 8) {
+                Button {
+                    showDiagnostics = true
+                } label: {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }
+                Button {
+                    state.addInstance()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
         }
         .padding(.horizontal, 16)

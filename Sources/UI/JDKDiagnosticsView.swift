@@ -1,0 +1,145 @@
+//
+//  JDKDiagnosticsView.swift
+//  运行时自检面板：进来就自动跑一遍，逐套 JDK 给结论。
+//
+
+import SwiftUI
+
+struct JDKDiagnosticsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var results: [JDKCheckResult] = []
+    @State private var running = false
+    @State private var tested = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 10) {
+                        header
+                        if running {
+                            HStack(spacing: 8) {
+                                ProgressView().tint(Theme.accent)
+                                Text("正在测试…")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.textDim)
+                            }
+                            .padding(.vertical, 8)
+                        }
+                        ForEach(results) { r in
+                            row(r)
+                        }
+                        if tested {
+                            Text("判据：目录存在 → libjli 存在 → Mach-O 头正确 → dlopen 成功。四关全过才算可用。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.textDim)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("运行时自检")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                        .foregroundStyle(Theme.text)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(running ? "测试中…" : "重新测试") { start() }
+                        .disabled(running)
+                        .foregroundStyle(running ? Theme.textDim : Theme.accent)
+                }
+            }
+            .task { start() }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("运行时目录")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textDim)
+            Text(JDKProbe.runtimeRoot.path)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Theme.textDim)
+                .lineLimit(3)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func row(_ r: JDKCheckResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(r.usable ? "✅" : "❌")
+                Text(r.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                if let v = r.releaseVersion {
+                    Text("v\(v)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.textDim)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Theme.surfaceHigh, in: Capsule())
+                }
+                Spacer()
+                Text(r.usable ? "可用" : "不可用")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(r.usable ? Theme.accent : Theme.danger)
+            }
+
+            checkLine("目录", r.exists, r.exists ? "" : "缺失")
+            checkLine("libjli", r.libjliExists, r.libjliExists ? byteText(r.libjliSize) : "缺失")
+            if r.libjliExists {
+                checkLine("Mach-O 头", r.machO, r.machO ? "" : "不是合法 Mach-O")
+                checkLine("dlopen", r.dlopenOK, r.dlopenOK ? "" : (r.dlopenError ?? "失败"))
+            }
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func checkLine(_ name: String, _ ok: Bool, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(ok ? "✓" : "✗")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(ok ? Theme.accent : Theme.danger)
+                .frame(width: 14)
+            Text(name)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textDim)
+                .frame(width: 70, alignment: .leading)
+            Text(detail.isEmpty ? (ok ? "正常" : "异常") : detail)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(ok ? Theme.textDim : Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func byteText(_ n: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
+    }
+
+    private func start() {
+        guard !running else { return }
+        running = true
+        tested = false
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { JDKProbe.runAll() }.value
+            await MainActor.run {
+                results = r
+                running = false
+                tested = true
+            }
+        }
+    }
+}
