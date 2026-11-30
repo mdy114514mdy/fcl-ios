@@ -96,4 +96,16 @@
 
 ---
 
+## 2026-11-30 · CI 规则追加：每次构建都必须产出 ipa
+
+用户要求（原话「每次action还要记得把.app转换为.ipa上传！」）：
+
+- 编译成功后：`Payload/FCL.app` → `zip -qry dist/FCL-unsigned.ipa Payload`。
+- **zip 必须在仓库根执行**（`Payload` 在根目录），**目录名必须是小写 `Payload`**——否则 Sideloadly 报「找不到 app」、SideStore 直接失败。
+- 同时上传两个 artifact：`FCL-unsigned-app`（.app 目录，便于调试）与 `FCL-unsigned-ipa`（.ipa，便于装机）。
+- 每次把 ipa 的 **字节数 + sha256** 写进 `$GITHUB_STEP_SUMMARY`，交付时直接抄，不用再问。
+- 后续发版：在本 job 之外另加 tag 触发的 release 步骤（`softprops/action-gh-release`），现在还没接。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入

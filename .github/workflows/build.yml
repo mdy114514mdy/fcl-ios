@@ -71,12 +71,48 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
 
+      - name: 打成 ipa（Payload/ 必须是小写目录名，zip 在仓库根执行）
+        if: env.RESULT == 'ok'
+        id: ipa
+        run: |
+          set -euo pipefail
+          APP=$(find build/DerivedData/Build/Products -maxdepth 3 -name 'FCL.app' -type d | head -1)
+          echo "APP=$APP"
+          rm -rf Payload dist
+          mkdir -p Payload dist
+          cp -R "$APP" Payload/
+          # 根目录必须叫 Payload，否则 Sideloadly / SideStore 找不到 app
+          zip -qry dist/FCL-unsigned.ipa Payload
+          ls -lh dist/FCL-unsigned.ipa
+          unzip -l dist/FCL-unsigned.ipa | head -6
+          echo "IPA_SHA256=$(shasum -a 256 dist/FCL-unsigned.ipa | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "IPA_BYTES=$(stat -f%z dist/FCL-unsigned.ipa)" >> "$GITHUB_ENV"
+
       - name: 上传 .app
         if: env.RESULT == 'ok'
         uses: actions/upload-artifact@v4
         with:
-          name: FCL-unsigned
+          name: FCL-unsigned-app
           path: build/DerivedData/Build/Products/Debug-iphoneos/FCL.app
+
+      - name: 上传 .ipa
+        if: env.RESULT == 'ok'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FCL-unsigned-ipa
+          path: dist/FCL-unsigned.ipa
+
+      - name: 产物摘要
+        if: env.RESULT == 'ok'
+        run: |
+          echo "### FCL 构建产物" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| 项 | 值 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| ipa | \`FCL-unsigned.ipa\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| 大小 | ${IPA_BYTES} 字节 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| sha256 | \`${IPA_SHA256}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| commit | \`${GITHUB_SHA:0:7}\` |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 失败就红
         if: env.RESULT != 'ok'
