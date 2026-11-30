@@ -44,11 +44,11 @@
 > 已用 HTTP Range 读中央目录核实（ipa 215,286,120 B / 600 条目）：`java-8/17/21/25-openjdk` 四套齐全，另有 `Frameworks/`（lwjgl33、lwjgl34、libgl4es_114、libtinygl4angle、libMobileGL、libOSMesa.8、libopenal、libMoltenVK、libEGL/libGLESv2 等）与 `libs/`（launcher.jar、gson、patchjna_agent、arc_dns_injector）。
 
 - [x] T019 核实 Amethyst 1.2.0 内含 java-8/17/21/25 四套 JDK（Range 读中央目录，600 条目）
-- [ ] T020 CI：下载 `Amethyst-1.2.0.ipa`（215 MB）并解出 `java_runtimes/`、`Frameworks/`、`libs/`、`libs_caciocavallo*`
-- [ ] T021 CI：塞进 `FCL.app/runtime/`（随 app 重签，绕开签名问题）
-- [ ] T022 打包前校验：4 套 JDK 目录都在，每套有 `libjli.dylib`（java-8 在 `lib/jli/` 下）
+- [x] T020 CI：下载 `Amethyst-1.2.0.ipa`（215 MB）并解出 `java_runtimes/`、`Frameworks/`、`libs/`、`libs_caciocavallo*`
+- [x] T021 CI：塞进 `FCL.app/runtime/`（随 app 重签，绕开签名问题）
+- [x] T022 打包前校验：4 套 JDK 目录都在，每套有 `libjli.dylib`（java-8 在 `lib/jli/` 下）
 - [ ] T023 运行时定位器优先读 `<Bundle>/runtime/`，缺失才回落 Documents（真机上 Documents 必然加载失败）
-- [ ] T024 记录带 runtime 的 ipa 体积与 sha256，确认运行时真的进去了
+- [x] T024 记录带 runtime 的 ipa 体积与 sha256，确认运行时真的进去了
 
 ### 1.5 收尾（T025）
 - [ ] T025 真机验证清单：TrollStore 装（有 get-task-allow）/ Sideloadly 重签 / 无 StikDebug / 未连隧道，四种组合各跑一遍并记录界面表现

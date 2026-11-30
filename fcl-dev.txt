@@ -227,4 +227,29 @@ TrollStore 直装；Sideloadly 勾「重签所有 Mach-O」。首次进入应见
 
 ---
 
+## 2026-11-30 · 首个带 runtime 的可装机包已发布
+
+**run `46442746400` / commit `54d7411`：`syntax` + `ios` 全绿**，ipa 已带 Amethyst 运行时。
+
+### 产物
+```
+release  v0.1.0-jit（prerelease）
+直链     https://github.com/mdy114514mdy/fcl-ios/releases/download/v0.1.0-jit/FCL-v0.1.0-jit.ipa
+大小     210,832,041 字节
+sha256   0e98f25206995257beab6c42b74c9c7bc95204307ba1676967941976e3c76386
+条目     472，全在 Payload/
+runtime  467 条目：java-8(125)/java-17(87)/java-21(89)/java-25(88) + Frameworks + libs
+libjli   四套都在（java-8 在 lib/jli/，其余在 lib/）
+debug dylib 无
+```
+远端校验：HEAD `Content-Length` 一致；前 1 MB sha256 与本地逐字节相同（`8188828d…aa0e`）。
+
+### 下载工具
+GitHub artifact 直链（Azure blob 预签名，约 10 分钟有效）用本机 **aria2c** 多线程下载：`aria2c -x16 -s16 -k1M --check-certificate=false`，199 MB 实测 3.2 MB/s 一分钟完成。比 python urllib 快一个量级。
+
+### 装机与观察点
+TrollStore 直装（自带 get-task-allow）；Sideloadly 勾「重签所有 Mach-O」。首次进入应见红条「❌未获取JIT权限」，点「重新申请」跳 StikDebug，重启后回来变绿并 3 秒消失。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
