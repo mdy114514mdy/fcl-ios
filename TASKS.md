@@ -222,6 +222,55 @@
 
 ---
 
+## 阶段 10 · JIT 授权与首启（T176–T200）
+
+> 用户需求原文：「支持使用stickdebug获取jit权限……用户第一次进app会自动下载多个版本的jdk，像fcl一样实时汇报下载进度，下载好后进入app，检测当前环境是否有jit权限，如果有就在界面上方提示3秒绿色的"✅已获取JIT权限"，否则显示红色的"❌未获取JIT权限"且并不会消失。不要参考之前项目的代码！！！！！」
+>
+> **本阶段全部重写，禁止复制旧的 CraftLauncher 实现**。只允许参考上游 StikDebug / StikJIT 官方源码与文档：
+> - 源码：`E:\deepseek\StikDebug-src`（2026-11-30 clone，含 `Views/HomeView.swift` 的深链解析、`Device/JITEnableContext.swift`）
+> - 官方集成指南：`E:\deepseek\StikJIT_INTEGRATION.md`（22 KB，Part 1 = iOS 26 JIT 协议，Part 2 = 集成 StikDebug）
+
+### 10.1 协议与前置条件（T176–T182）
+- [ ] T176 把两份参考资料的关键结论写进 `Sources/JIT/README.md`（本地存档，不入构建）
+- [ ] T177 第一版只做 **StikDebug URL scheme** 一种方式，不做 Built-in StikJIT / Wait for Debugger
+- [ ] T178 `Info.plist` 加 `LSApplicationQueriesSchemes` = `["stikdebug"]`（否则 canOpenURL 永远 false）
+- [ ] T179 侧载签名的 entitlements 确认含 `get-task-allow`（否则 JIT 必失败，错误信息要指出来）
+- [ ] T180 写 `JITCapability.probe()`：`mmap(PROT_READ|WRITE)` → `mprotect(PROT_READ|WRITE|EXEC)`，成功即 JIT 可用
+- [ ] T181 处理 probe 误判：连续 3 次 mprotect 成功才算 true；失败保留 errno 供日志
+- [ ] T182 写 `TXM/SPTM` 检测（present / not present / unknown），unknown 不当 absent 处理
+
+### 10.2 发起与回调（T183–T189）
+- [ ] T183 构造深链：`stikdebug://enable-jit?bundle-id=<Bundle.main.bundleIdentifier>&pid=<getpid()>`
+- [ ] T184 TXM present 时追加 `script-name=universal.js`（每个 app 写死一个脚本，不做运行时脚本选择）
+- [ ] T185 `canOpenURL("stikdebug://")` 判定 StikDebug 是否安装，未装走引导
+- [ ] T186 `UIApplication.open` 之后进入「等待回前台」状态（StikDebug 会重启目标 app）
+- [ ] T187 回前台后自动重测：`probe()` 轮询 5 s × 3 次，成功即算拿到
+- [ ] T188 冷启动也要重测一次（进程是新的，JIT 可能已继承）
+- [ ] T189 结果写入 `JITState`（unknown / granted / denied + 原因码），供 UI 与启动链读取
+
+### 10.3 顶部状态条（T190–T193）
+- [ ] T190 组件 `JITBanner`：成功「✅已获取JIT权限」绿色，3 秒后自动淡出
+- [ ] T191 失败「❌未获取JIT权限」红色，**常驻不可关闭**，点击展开原因与解决步骤
+- [ ] T192 失败原因分五类：未装 StikDebug / 未连接隧道 / 未挂载 DDI / 无 get-task-allow / 系统不支持
+- [ ] T193 每次进前台重新评估横幅，避免"绿条已消失但权限掉了"的状态错位
+
+### 10.4 首启下载多版本 JDK（T194–T199）
+- [ ] T194 首启状态机：`detectJIT →（必要时引导）→ runtimeCheck →（必要时下载）→ ready`
+- [ ] T195 JDK 清单与来源固化：java-8 / 17 / 21 / 25，URL + sha256 + 解压后体积写进代码常量
+- [ ] T196 下载队列：并发 2、单文件失败重试 3 次、整体失败可续
+- [ ] T197 实时进度：总百分比 + 当前文件名 + 速度 + 剩余时间（像 FCL 一样逐文件刷新）
+- [ ] T198 断点续传（HTTP Range）+ 镜像回退（主源 404/超时就换备源）
+- [ ] T199 校验（sha256 + 字节数）后原子解压到 `.app/runtime/`，写完成标记，下次跳过
+
+### 10.5 收尾（T200）
+- [ ] T200 真机验证清单：TrollStore 装（有 get-task-allow）/ Sideloadly 重签 / 无 StikDebug / 未连隧道，四种组合各跑一遍并记录界面表现
+
+### 阶段 10 与主线的顺序
+
+**JIT 必须先于阶段 3 落地**：没有可写可执行内存，`JLI_Launch` 起不来。但 iOS 26 的 TXM/SPTM 机型需要脚本协议，第一版可以只在「TXM 不存在 + TrollStore」组合上先跑通，再补 `universal.js`。
+
+---
+
 ## 优先级说明
 
 - **阻塞链**：T013–T060（fclcore 编译）→ T061–T075（jar + smoke）→ T076–T100（起 JVM）→ T101–T115（出画面）。

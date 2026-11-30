@@ -118,4 +118,26 @@
 
 ---
 
+## 2026-11-30 · 加入 JIT 授权与首启下载（T176–T200）
+
+用户要求（原话）：「支持使用stickdebug获取jit权限，你必须把StikDebug源码下载下来以了解具体工作步骤以保证在实际测试中不会出现错误……用户第一次进app会自动下载多个版本的jdk，像fcl一样实时汇报下载进度，下载好后进入app，检测当前环境是否有jit权限，如果有就在界面上方提示3秒绿色的"✅已获取JIT权限"，否则显示红色的"❌未获取JIT权限"且并不会消失。**不要参考之前项目的代码**」。
+
+### 已下载并读过的资料（后来者直接用，别重复找）
+- StikDebug 源码：`E:\deepseek\StikDebug-src`（2026-11-30 浅克隆，ghfast 镜像）
+  - 深链解析：`StikDebug/Views/HomeView.swift` 的 `handleExternalURL`（host = `enable-jit` / `kill-process` / `launch-app`）
+  - 参数名（大小写都认）：`pid`、`bundle-id|bundleID|bundle_id|bundleId`、`script-data|scriptData|script_data`、`script-name|scriptName|script_name`
+  - **没有回调参数**，成功与否只能自己重新 mprotect 探测
+- 官方集成指南：`E:\deepseek\StikJIT_INTEGRATION.md`（StikJIT INTEGRATION.md，22 KB）
+  - 三种 JIT 方式：Wait for Debugger / StikDebug URL / Built-in StikJIT
+  - 深链：`stikdebug://enable-jit?bundle-id=<bundle>&pid=<getpid()>`，TXM/SPTM 存在时加 `script-name=universal.js`（每 app 写死一个脚本，禁止运行时选择）
+  - Info.plist 必须加 `LSApplicationQueriesSchemes: ["stikdebug"]`，否则 canOpenURL 恒 false
+  - 「打开 URL 只代表 iOS 接受了请求」，必须回前台后自己重测
+  - 前置：目标进程必须有 `get-task-allow`
+
+### 落进 TASKS.md 的内容
+新增「阶段 10 · JIT 授权与首启（T176–T200）」共 25 条：协议前置（probe/TXM/get-task-allow）、发起与回调、顶部状态条（绿 3 秒 / 红常驻）、首启下载 8-17-21-25 四套 JDK + 实时进度 + 断点续传 + 原子解压、真机四组合验证。
+并注明：**JIT 必须先于阶段 3**（没有可写可执行内存，JLI_Launch 起不来）；本阶段全部重写，不抄旧 CraftLauncher 实现。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
