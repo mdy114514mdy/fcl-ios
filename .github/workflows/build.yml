@@ -10,6 +10,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 快速语法自检：ubuntu runner 秒级分配，不需要 iOS SDK，先抓语法错
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift 版本
+        run: swift --version
+      - name: 语法自检（swiftc -parse，不做类型检查）
+        run: |
+          set -o pipefail
+          FILES=$(find Sources -name '*.swift' | sort)
+          echo "=== 待检查文件 ==="
+          echo "$FILES"
+          echo "=== 解析 ==="
+          swiftc -parse -parse-as-library $FILES 2>&1 | tee syntax.log || true
+          echo "=== 结果 ==="
+          if grep -qE "error:" syntax.log; then
+            echo "::error::Swift 语法错误，见上方输出"
+            exit 1
+          fi
+          echo "语法通过（注意：-parse 不做类型检查，类型错误仍需 macOS 编译）"
+
   ios:
     # 2026-11-26 实测：免费账号下只有 macos-15 能真正分到 runner
     runs-on: macos-15
