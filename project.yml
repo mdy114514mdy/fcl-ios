@@ -16,6 +16,10 @@ settings:
     DEVELOPMENT_TEAM: ""
     SWIFT_OBJC_BRIDGING_HEADER: App/Bridging-Header.h
     CODE_SIGN_ENTITLEMENTS: App/FCL.entitlements
+    # SecTask 系列在 Security.framework 里，显式链接避免新版 Xcode 的隐式链接告警
+    OTHER_LDFLAGS:
+      - -framework
+      - Security
     HEADER_SEARCH_PATHS:
       - $(SRCROOT)/Sources/Launch
 

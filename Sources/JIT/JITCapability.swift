@@ -35,12 +35,9 @@ enum JITCapability {
     // MARK: - get-task-allow
 
     /// 读自身 entitlements。没有该权限时，debugger attach 也无法打开可执行页。
+    /// 实现放在 App/EntitlementProbe.m（SecTask 系列未暴露给 Swift）。
     static func hasGetTaskAllow() -> Bool {
-        guard let task = SecTaskCreateFromSelf(nil) else { return false }
-        let value = SecTaskCopyValueForEntitlement(task, "get-task-allow" as CFString, nil)
-        if let b = value as? Bool { return b }
-        if let n = value as? NSNumber { return n.boolValue }
-        return false
+        return FCLHasGetTaskAllow()
     }
 
     // MARK: - TXM / SPTM
