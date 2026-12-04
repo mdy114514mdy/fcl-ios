@@ -119,7 +119,7 @@ struct HomeView: View {
     // MARK: - 皮肤查看器（50% 宽、80% 高；3D 待接 SceneKit，先用像素人占位）
 
     private var skinViewer: some View {
-        SkinSceneView(skinName: "steve")
+        SkinSceneView(skinName: "alex", slim: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -131,14 +131,12 @@ struct HomeView: View {
             Button {
             } label: {
                 VStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.28))
+                    Image("alex_head")
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFill()
                         .frame(width: 52, height: 52)
-                        .overlay(
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 24))
-                                .foregroundStyle(Theme.onPanel)
-                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
                     Text("没有账户")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Theme.onPanel)

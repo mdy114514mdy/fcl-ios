@@ -57,7 +57,7 @@ struct LeftMenu: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 24, height: 24)
-                .foregroundStyle(active ? Theme.onPanel : Theme.onPanel.opacity(0.82))
+                .foregroundStyle(active ? Theme.accentDeep : Theme.onPanel.opacity(0.9))
                 .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
