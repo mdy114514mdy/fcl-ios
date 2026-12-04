@@ -74,6 +74,7 @@ struct JDKDiagnosticsView: View {
                     .foregroundStyle(r.usable ? Theme.accent : Theme.danger)
             }
             checkLine("系统版本", r.systemSupported, r.systemSupported ? "" : "需 iOS 17.4+")
+            checkLine("调试标志", r.debugFlag == 1, r.debugText)
             checkLine("get-task-allow", r.getTaskAllow, r.getTaskAllow ? "" : "当前签名缺该权限")
             checkLine("可执行内存", r.jitReady, r.jitReady ? "" : "mprotect RWX 失败")
             checkLine("TXM/SPTM", true, r.txmText)

@@ -37,8 +37,17 @@ enum JITCapability {
         return mprotect(p, page, PROT_READ | PROT_EXEC) == 0
     }
 
-    /// 连续 3 次成功才算拿到，降低偶发误判（例如恰好命中已被放行的页）。
+    /// 进程是否带 CS_DEBUGGED（1=有，0=没有，-1=查询失败）。
+    /// 这是 JIT 的**前提**：没有 debugger attach，iOS 不会让这段内存真正执行，
+    /// 即便 mmap(PROT_EXEC) 能成功（匿名页映射成功 ≠ 能执行）。
+    static func debuggedFlag() -> Int {
+        Int(FCLJITDebugFlag())
+    }
+
+    /// 连续 3 次成功才算拿到。
+    /// 先看 CS_DEBUGGED 再谈映射，否则在没 attach 的设备上会被"匿名页可映射"误导。
     static func probeJIT() -> Bool {
+        guard debuggedFlag() == 1 else { return false }
         for _ in 0..<3 {
             if !singleProbe() { return false }
         }
