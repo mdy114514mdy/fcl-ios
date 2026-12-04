@@ -275,4 +275,28 @@ macos-15 超过 **72 秒**没分到 runner 就取消，别反复重试。
 
 ---
 
+## 2026-12-04 · JIT 判据修正（真机验证通过）
+
+用户在真机上连续两次反馈「没开 JIT 也显示有 JIT」，最后定位到判据本身，两次都改在 `JITCapability`。
+
+### 三次演进（记住结论，别再退回去）
+| 版本 | 判据 | 结果 |
+|---|---|---|
+| v1 | `mmap(RW)` → `mprotect(RWX)` | ❌ 恒真。iOS 不校验匿名页的 EXEC 权限 |
+| v2 | `mmap(PROT_READ\|WRITE\|EXEC)` + 写 ret | ❌ 仍真。匿名页**可映射 ≠ 可执行**，真执行才被杀 |
+| v3（当前） | 先 `csops` 查 **CS_DEBUGGED**，为 0 直接判否，再走 mmap 验证 | ✅ 与 StikDebug 实际行为一致 |
+
+实现：`App/EntitlementProbe.m` 的 `FCLJITDebugFlag()` → `csops(getpid(), CS_OPS_STATUS, &flags)`，看 `flags & CS_DEBUGGED`(0x10000000)。
+
+### 真机结论（2026-12-04）
+装完启动 → 显示「未授权（需 StikDebug attach）」，调试标志一行写「未 attach（无 CS_DEBUGGED）」；用 StikDebug 走完深链后 → 变绿。用户确认「这下正常了」。
+
+### 顺带修的 CI 问题
+上游 Amethyst 把 release 的 tag 与 asset 名从 `1.2.0/Amethyst-1.2.0.ipa` 改成 `release/Amethyst.ipa`，旧地址 curl 回来的是 **9 字节 "Not Found"**，unzip 才发现。已改 URL 并加大小校验（< 100 MB 直接 fail 并打印前 300 字节）。教训：下载后必须校验大小/内容，HTTP 200 不代表对。
+
+### 当前可用包
+`FCL-release-unsigned.ipa` 210,885,363 B / sha256 `e84e16444cbec91326b53faecabe80afbaf04019a4e8a0dbea0f67a1ee48d7aa`（commit 199043e，run 47331758703）。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
