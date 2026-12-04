@@ -354,4 +354,43 @@ fclcore-0.1.0.jar   1.9 MB / 1211 个 class
 
 ---
 
+## 2026-12-04 · v0.2.0：主页 + 皮肤完全按上游转译
+
+用户两次否决（「和原版一点都不像」「直接转译」），最终要求「把代码实现都读完一遍再动手」。这次把上游读透了再写。
+
+### 读了什么（都读完整份）
+`SkinRenderer.kt` 542 行、`PlayerModel.kt` 368 行、`BoxMesh.kt` 166 行、`SolidSkinLayer.kt` 355 行、
+`ui_main.xml` 97、`page_version_list.xml` 144、`activity_main.xml` 348、`item_version.xml` 125、
+`ThemeData.kt` 171、`MainActivity.kt`（leftMenu 背景那段）、11 个 `*Animation.kt` 全文。
+
+### 关键结论（前几版全错在这）
+| 项 | 上游实际值 |
+|---|---|
+| 面板色 | **不透明 #7797CF**（不是半透明；截图取色三处一致） |
+| 左侧菜单圆角 | `cornerRadii 0,0,8,8,8,8,0,0` → **只有右侧两角** |
+| 默认皮肤 | **alex**（slim，手臂 3/overlay 3.5 宽） |
+| 相机 | fov 50、near 0.5、far 1500、`4.5+16.5/tan25°/0.9` ≈ **43.8**，+Z 看向原点 |
+| 光照 | 面片 unlit（`uLightMix=0`），第二层体素才用 `0.70+0.42·dot` |
+| 片元 | `alpha < 0.1 discard` |
+
+### 实现（新增 Sources/Skin/）
+- `PlayerModel.swift`：六部件 base/pivot/root*，`applyPose` 写回场景
+- `PlayerAnimations.swift`：11 种动画公式逐行照抄（含 WaveAnimation 上游的 `180f` 原值）
+- `SolidSkinLayer.swift`：第二层像素挤成体素 + 六面光照系数
+- `SkinSceneView.swift`：`SCNSceneRendererDelegate` 驱动 progress、拖拽旋转 + 0.35s 回正、双指 0.7–2.0、点击压扁（depth .08/damping 10/freq 24/1s，支点 y=-16）
+
+### 编译踩坑
+`SCNVector3` **没有 `.zero`**（只有 `SCNVector3Zero`），16 处编译错误全是它。
+
+### 产物
+```
+release  v0.2.0-skin
+直链     https://github.com/mdy114514mdy/fcl-ios/releases/download/v0.2.0-skin/FCL-v0.2.0-skin.ipa
+大小     211,312,954 字节
+sha256   71edbd3fa52a6478a4cecf9a6d39999dd68c4d94bbb2ab1b5b258621f410f6cc
+主二进制 776,368 字节（SkinSceneController / SolidSkinLayer / 11 个动画类都在）
+```
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
