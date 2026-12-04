@@ -11,8 +11,10 @@ enum Theme {
     static let card = Color(hex: 0xFFFFFF)
 
     /// 半透明面板（FCL 的 ui_bg_color + auto_tint 实际观感）
-    static let panel = Color(hex: 0x7797CF, alpha: 0.62)
-    static let panelStrong = Color(hex: 0x5B7CBE, alpha: 0.92)
+    /// 面板：与主题色同值、不透明（截图取色 #7797CF）
+    static let panel = Color(hex: 0x7797CF)
+    /// 启动键/次级按钮：深色半透明（截图取色 #979797 over 浅底）
+    static let panelStrong = Color(hex: 0x000000, alpha: 0.28)
     static let panelBorder = Color(hex: 0xFFFFFF, alpha: 0.22)
 
     static let accent = Color(hex: 0x7797CF)

@@ -44,10 +44,11 @@ struct LeftMenu: View {
         .padding(.vertical, 10)
         .frame(width: 50)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                   bottomTrailingRadius: 8, topTrailingRadius: 8)
                 .fill(Theme.panel)
         )
-        .padding(10)
+        .padding(.vertical, 10)
     }
 
     private func menuButton(_ icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {

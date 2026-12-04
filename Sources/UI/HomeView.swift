@@ -109,7 +109,7 @@ struct HomeView: View {
                     .foregroundStyle(Theme.onPanel)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
             .padding(.top, 10)
