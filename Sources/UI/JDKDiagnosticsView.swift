@@ -39,6 +39,10 @@ struct JDKDiagnosticsView: View {
                                 .foregroundStyle(Theme.textDim)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 4)
+                            Text("定位顺序：包内 \(JDKProbe.runtimeRoot.path) → Documents（红标表示该处 dylib 无有效签名，真机加载会失败）。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.textDim)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(16)
@@ -115,6 +119,14 @@ struct JDKDiagnosticsView: View {
                     Text("v\(v)")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.textDim)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Theme.surfaceHigh, in: Capsule())
+                }
+                if !r.source.isEmpty {
+                    Text(r.source)
+                        .font(.system(size: 11))
+                        .foregroundStyle(r.sourceUsable ? Theme.textDim : Theme.danger)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Theme.surfaceHigh, in: Capsule())
