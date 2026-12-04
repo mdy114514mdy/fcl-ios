@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor
 final class AppState: ObservableObject {
     @Published var instances: [GameInstance] = []
+    /// 当前选中的版本（对应 FCL 的单选圈）
+    @Published var selectedID: UUID?
     @Published var phase: LaunchPhase = .idle
     @Published var statusLine: String = "正在检测运行时…"
     /// 命中的 JRE 套数（0 表示包里没有可用运行时）
@@ -22,6 +24,7 @@ final class AppState: ObservableObject {
                 GameInstance(name: "纯净 1.20.1", mcVersion: "1.20.1", loader: .vanilla)
             ]
         }
+        selectedID = instances.first?.id
     }
 
     /// 首页状态栏反映真实运行时状况：JDK 在不在、用哪一套、还缺什么。

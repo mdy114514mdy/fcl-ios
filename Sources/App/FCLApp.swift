@@ -18,7 +18,7 @@ struct FCLApp: App {
             HomeView()
                 .environmentObject(appState)
                 .environmentObject(jit)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
                 .task {
                     // 冷启动先探一次：已经带 JIT 的进程会直接亮绿条
                     jit.refresh(flashOnSuccess: true)
