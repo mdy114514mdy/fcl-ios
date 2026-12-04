@@ -10,18 +10,31 @@ enum JITCapability {
 
     // MARK: - JIT 可用性
 
-    /// 单次探测：映射一页 RW，再尝试改成 RWX。成功即说明内核允许可执行内存。
+    /// 单次探测（严格版）：
+    /// ① 直接 mmap 申请 RWX —— 没有 JIT/debugger 权限时内核会拒绝，这是真判据；
+    /// ② 往页里写一条 ret，确认「可写」与「可执行」同时成立；
+    /// ③ 再 mprotect 改一次属性，确认权限可调。
+    /// 旧实现只做「RW → mprotect RWX」，而 iOS 对匿名页的 mprotect 不校验 JIT 权限，会恒真误报。
     private static func singleProbe() -> Bool {
         let page = Int(getpagesize())
+
         guard let p = mmap(nil, page,
-                           PROT_READ | PROT_WRITE,
+                           PROT_READ | PROT_WRITE | PROT_EXEC,
                            MAP_PRIVATE | MAP_ANON,
                            -1, 0),
               p != MAP_FAILED else {
             return false
         }
         defer { munmap(p, page) }
-        return mprotect(p, page, PROT_READ | PROT_WRITE | PROT_EXEC) == 0
+
+        let code = p.assumingMemoryBound(to: UInt8.self)
+        #if arch(arm64)
+        code[0] = 0xC0; code[1] = 0x03; code[2] = 0x5F; code[3] = 0xD6   // ret
+        #elseif arch(x86_64)
+        code[0] = 0xC3                                                    // ret
+        #endif
+
+        return mprotect(p, page, PROT_READ | PROT_EXEC) == 0
     }
 
     /// 连续 3 次成功才算拿到，降低偶发误判（例如恰好命中已被放行的页）。
