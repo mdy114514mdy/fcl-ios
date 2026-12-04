@@ -9,9 +9,11 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var accounts: AccountStore
     @State private var menuIndex = 0
     @State private var showDiagnostics = false
     @State private var showAnnouncement = true
+    @State private var showAddAccount = false
 
     var body: some View {
         GeometryReader { geo in
@@ -24,20 +26,26 @@ struct HomeView: View {
                     LeftMenu(selected: $menuIndex, runtimeReady: state.runtimeCount > 0) {
                         showDiagnostics = true
                     }
+                    .frame(height: geo.size.height)
 
                     HStack(alignment: .center, spacing: 0) {
                         if showAnnouncement {
                             announcement
-                                .frame(width: (geo.size.width - rightWidth) * 0.40 * 0.86)
+                                .frame(width: max(150, (geo.size.width - 70 - rightWidth) * 0.40))
                         }
                         skinViewer
                     }
                     .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: max(0, geo.size.width - 70 - rightWidth),
+                           height: geo.size.height,
+                           alignment: .center)
+                    .clipped()
 
                     rightMenu
-                        .frame(width: rightWidth)
+                        .frame(width: rightWidth, height: geo.size.height)
                 }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .clipped()
 
                 // 右上 FPS
                 fpsBadge
@@ -50,6 +58,9 @@ struct HomeView: View {
         .statusBarHidden(true)
         .sheet(isPresented: $showDiagnostics) {
             JDKDiagnosticsView()
+        }
+        .sheet(isPresented: $showAddAccount) {
+            AddAccountView()
         }
         .onAppear {
             if state.runtimeCount == 0 { state.refreshRuntime() }
@@ -129,18 +140,21 @@ struct HomeView: View {
         VStack(spacing: 0) {
             // account：头像 52 + 名字 16sp bold + 提示 12sp
             Button {
+                showAddAccount = true
             } label: {
                 VStack(spacing: 4) {
-                    Image("alex_head")
+                    Image(accounts.selected == nil ? "alex_head" : "steve_head")
                         .resizable()
                         .interpolation(.none)
                         .scaledToFill()
                         .frame(width: 52, height: 52)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                    Text("没有账户")
+
+                    Text(accounts.selected?.name ?? "没有账户")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Theme.onPanel)
-                    Text("点击添加账户")
+                        .lineLimit(1)
+                    Text(accounts.selected == nil ? "点击添加账户" : accounts.selected!.kind.rawValue)
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.onPanelDim)
                 }

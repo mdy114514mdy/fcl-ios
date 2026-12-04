@@ -11,6 +11,7 @@ import SwiftUI
 struct FCLApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var jit = JITManager()
+    @StateObject private var accounts = AccountStore()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -18,6 +19,7 @@ struct FCLApp: App {
             HomeView()
                 .environmentObject(appState)
                 .environmentObject(jit)
+                .environmentObject(accounts)
                 .preferredColorScheme(.light)
                 .task {
                     // 冷启动先探一次：已经带 JIT 的进程会直接亮绿条
