@@ -22,6 +22,7 @@ struct FCLApp: App {
                 .task {
                     // 冷启动先探一次：已经带 JIT 的进程会直接亮绿条
                     jit.refresh(flashOnSuccess: true)
+                    appState.refreshRuntime()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
