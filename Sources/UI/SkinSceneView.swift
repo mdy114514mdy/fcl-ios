@@ -267,10 +267,9 @@ final class SkinSceneController: NSObject, SCNSceneRendererDelegate {
         box.materials = rects.map { SkinScene.material(skin: skin, rect: $0) }
 
         let geo = SCNNode(geometry: box)
-        // 相对旋转中心（肩/胯）的偏移：pivot + mesh 自身 offset
-        geo.position = SCNVector3(part.pivot.x + offset.x,
-                                  part.pivot.y + offset.y,
-                                  part.pivot.z + offset.z)
+        geo.position = SCNVector3(-part.pivot.x + offset.x,
+                                  -part.pivot.y + offset.y,
+                                  -part.pivot.z + offset.z)
         node.addChildNode(geo)
 
         part.node = node
@@ -284,9 +283,9 @@ final class SkinSceneController: NSObject, SCNSceneRendererDelegate {
         let solid = SolidSkinLayer.build(skin: skin,
                                          def: (def.0, def.1, def.2, def.3, def.4),
                                          boundsMin: min, boundsMax: max)
-        solid.position = SCNVector3(part.pivot.x + offset.x,
-                                    part.pivot.y + offset.y,
-                                    part.pivot.z + offset.z)
+        solid.position = SCNVector3(-part.pivot.x + offset.x,
+                                    -part.pivot.y + offset.y,
+                                    -part.pivot.z + offset.z)
         node.addChildNode(solid)
     }
 }

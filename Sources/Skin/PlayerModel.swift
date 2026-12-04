@@ -27,11 +27,10 @@ final class PlayerModel {
             rot = SCNVector3Zero
         }
 
-        /// 把 pos/rot 写回场景节点。**旋转中心就是节点原点 pos**（肩/胯/脖子），
-        /// 网格用 pivot 偏移挂在它下面——这正是上游 translate(pos) → rotate → translate(pivot) 的顺序。
+        /// 用户 2026-12-04 定：**保留绕自身中心旋转**（试过上游的绕肩/胯，他觉得那版更好）。
         func apply() {
             guard let node else { return }
-            node.position = pos
+            node.position = SCNVector3(pos.x + pivot.x, pos.y + pivot.y, pos.z + pivot.z)
             node.eulerAngles = SCNVector3(rot.x, rot.y, rot.z)
         }
     }
