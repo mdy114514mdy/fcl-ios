@@ -98,12 +98,18 @@ jobs:
         if: env.RESULT == 'ok'
         run: |
           set -euo pipefail
-          AME_URL="https://github.com/Taylen27/Amethyst-iOS/releases/download/1.2.0/Amethyst-1.2.0.ipa"
+          AME_URL="https://github.com/Taylen27/Amethyst-iOS/releases/download/release/Amethyst.ipa"
           echo "下载 runtime 源: $AME_URL"
           if [ ! -f amethyst.ipa ]; then
             curl -L --retry 3 --retry-delay 2 --connect-timeout 20 -o amethyst.ipa "$AME_URL"
           fi
           ls -lh amethyst.ipa
+          SIZE=$(stat -f%z amethyst.ipa)
+          if [ "$SIZE" -lt 100000000 ]; then
+            echo "::error::Amethyst ipa 下载异常，只有 ${SIZE} 字节（上游改了 asset 名或 tag）"
+            head -c 300 amethyst.ipa || true
+            exit 1
+          fi
           rm -rf amethyst && mkdir -p amethyst
           unzip -q amethyst.ipa -d amethyst
           SRC=amethyst/Payload/AngelAuraAmethyst.app
