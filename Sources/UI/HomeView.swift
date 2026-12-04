@@ -152,17 +152,11 @@ struct HomeView: View {
 
             // version_card：padding 8/6/4/6，图标 30 + 名字 14sp bold + 提示 11sp + 设置 28
             HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.white.opacity(0.25))
+                Image("img_grass")
+                    .resizable()
+                    .interpolation(.none)
                     .frame(width: 30, height: 30)
-                    .overlay(
-                        Image("ic_build")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                            .foregroundStyle(Theme.onPanel)
-                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.selectedID.flatMap { id in state.instances.first { $0.id == id }?.name } ?? "没有版本")
@@ -192,7 +186,6 @@ struct HomeView: View {
             .padding(.leading, 8)
             .padding(.trailing, 4)
             .padding(.vertical, 6)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 10)
 
             // start：图标 20 + 「启动」16sp bold，marginH 10 / marginBottom 10
@@ -204,14 +197,18 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 16))
-                        .foregroundStyle(Theme.onPanel)
+                        .foregroundStyle(Theme.text)
                     Text("启动")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Theme.onPanel)
+                        .foregroundStyle(Theme.text)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.white.opacity(0.62), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.black.opacity(0.45), lineWidth: 1)
+                )
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 10)
@@ -228,7 +225,7 @@ struct HomeView: View {
             .foregroundStyle(Theme.onPanel)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 6))
+            .background(Color(hex: 0x333D4C), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
