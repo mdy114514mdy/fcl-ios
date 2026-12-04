@@ -77,42 +77,42 @@
 ## 阶段 3 · fclcore 脱 Android（T038–T085）
 
 ### 3.1 构建模块化（T038–T043）
-- [ ] T038 `fclcore/build.gradle.kts` 加 `--add-modules jdk.zipfs` 编译参数
-- [ ] T039 验证 `CompressingUtils` 的 zipfs 用法在 JDK 21 下编译通过
+- [x] T038 `fclcore/build.gradle.kts` 加 `--add-modules jdk.zipfs` 编译参数
+- [x] T039 验证 `CompressingUtils` 的 zipfs 用法在 JDK 21 下编译通过
 - [ ] T040 把 `platform-pending/` 纳入 CI 的「待修清单」统计（数量只减不增）
 - [ ] T041 给 fclcore 加 `checkstyle` 或 `ktlint`（可选，暂不阻断）
 - [ ] T042 建 `fclcore/src/test/java` 骨架与 JUnit 5 依赖
 - [ ] T043 第一个单测：`VersionNumber` 比较（验证构建链路）
 
 ### 3.2 进程与安装器（T044–T055）
-- [ ] T044 读透 `InstallerProcessRunner.kt` 的 5 个 Android 依赖点
+- [x] T044 读透 `InstallerProcessRunner.kt` 的 5 个 Android 依赖点
 - [ ] T045 抽出 `ProcessLauncher` 接口（启动/等待/杀进程/读流）
-- [ ] T046 写纯 JVM 实现 `JavaProcessLauncher`（ProcessBuilder）
-- [ ] T047 去掉 `Context`/`ActivityManager`，改用 `ProcessHandle` 判断存活
-- [ ] T048 把 `R.string.*` 调用替换为常量或注入的字符串表
-- [ ] T049 日志回调从 `Consumer<String>` 改为可注入 sink
-- [ ] T050 进度回调（onTick）改为 `LongConsumer` 注入
-- [ ] T051 加超时与取消（`Future.cancel` + 强杀）
-- [ ] T052 让 `ForgeNewInstallTask` 用新接口编译通过
-- [ ] T053 让 `NeoForgeOldInstallTask` 用新接口编译通过
-- [ ] T054 让 `OptiFineInstallTask` 用新接口编译通过
+- [x] T046 写纯 JVM 实现 `JavaProcessLauncher`（ProcessBuilder）
+- [x] T047 去掉 `Context`/`ActivityManager`，改用 `ProcessHandle` 判断存活
+- [x] T048 把 `R.string.*` 调用替换为常量或注入的字符串表
+- [x] T049 日志回调从 `Consumer<String>` 改为可注入 sink
+- [x] T050 进度回调（onTick）改为 `LongConsumer` 注入
+- [x] T051 加超时与取消（`Future.cancel` + 强杀）
+- [x] T052 让 `ForgeNewInstallTask` 用新接口编译通过
+- [x] T053 让 `NeoForgeOldInstallTask` 用新接口编译通过
+- [x] T054 让 `OptiFineInstallTask` 用新接口编译通过
 - [ ] T055 安装器跑一次真 Forge 安装（桌面），确认产物 jar 生成
 
 ### 3.3 图片与皮肤（T056–T063）
-- [ ] T056 把 `Texture.java` 的 `android.graphics.Bitmap` 换成 `BufferedImage`
-- [ ] T057 `PNGFakeFXUtils` 用 `javax.imageio` 重写读/写 PNG
+- [x] T056 把 `Texture.java` 的 `android.graphics.Bitmap` 换成 `BufferedImage`
+- [x] T057 `PNGFakeFXUtils` 用 `javax.imageio` 重写读/写 PNG
 - [ ] T058 皮肤裁剪（64×64 → 头/身/腿）用 `BufferedImage.getSubimage`
 - [ ] T059 皮肤渲染成头像 PNG，输出到缓存目录
 - [ ] T060 单测：给一张 64×64 皮肤，验证输出 8×8 头像尺寸
 - [ ] T061 处理无头 JRE（`java.awt.headless=true`）下的 ImageIO 可用性
-- [ ] T062 `YggdrasilServer` 用新图片层重新编译
+- [x] T062 `YggdrasilServer` 用新图片层重新编译
 - [ ] T063 本地起 YggdrasilServer，curl 拿一次 texture 响应
 
 ### 3.4 任务框架与网络（T064–T071）
-- [ ] T064 定位 `Task.java` 7 处符号缺失的具体类型
-- [ ] T065 补 fakefx 缺失的属性类（或换标准库实现）
-- [ ] T066 让 `Task.java` 编译通过
-- [ ] T067 修 `HttpRequest.java` 的符号
+- [x] T064 定位 `Task.java` 7 处符号缺失的具体类型
+- [x] T065 补 fakefx 缺失的属性类（或换标准库实现）
+- [x] T066 让 `Task.java` 编译通过
+- [x] T067 修 `HttpRequest.java` 的符号
 - [ ] T068 修 `HttpServer.java`（NanoHTTPD 2.3.1 已加依赖）
 - [ ] T069 单测：本地起 HttpServer 返回 200
 - [ ] T070 单测：HttpRequest 走一次 https 请求（可用 example.com）

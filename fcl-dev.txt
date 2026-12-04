@@ -320,4 +320,38 @@ run 47333597548 / commit a1f6503
 
 ---
 
+## 2026-12-04 · 阶段 3 突破：fclcore 编译归零，jar 产出
+
+**`compileJava` 从 38 个错误（去重）降到 0；`gradlew jar` BUILD SUCCESSFUL。**
+
+### 逐项修了什么（按依赖顺序）
+| 文件 | 原问题 | 做法 |
+|---|---|---|
+| `task/Schedulers.java` | `android.os.Handler` / `Looper` | 恢复并改：`androidUIThread()` 用**单线程串行 Executor**（保持"回调在同一线程、不阻塞调用方"语义） |
+| `util/io/CompressingUtils.java` | `com.sun.nio.zipfs.ZipFileSystemProvider` 是 JDK9+ 内部类 | 换标准入口 `FileSystems.newFileSystem(Path, Map)`，行为等价 |
+| `com/tungsten/fcl/FCLApp.java` | 缺 `getString(int, Object...)` | 补 default 方法（`String.format`），三个 InstallTask 的多参调用不用改 |
+| `auth/offline/Texture.java` | `android.graphics.Bitmap` | 换 `BufferedImage`；`getPixel`→`getRGB`；`BitmapFactory.decodeStream`→`ImageIO.read`；hash 算法不动（同宽高同像素 = 同 hash） |
+| `util/png/fakefx/PNGFakeFXUtils.java` | 同上 | 换 `BufferedImage`，输出仍走 `PNGWriter` |
+| `auth/offline/YggdrasilServer.java` | 依赖上面两个 | 无 Android 依赖，直接回归 |
+| `download/InstallerProcessRunner.kt` | `Context`+`ActivityManager`+前台 Service | **重写**：`ProcessBuilder` 起子进程、合并 stdout/stderr 逐行回调、1s 心跳、10 分钟超时、取消即 `destroyForcibly`；对外签名不变 |
+
+### 结果（可复现）
+```
+compileJava     0 错误
+gradlew jar     BUILD SUCCESSFUL
+fclcore-0.1.0.jar   1.9 MB / 1211 个 class
+关键类在位：DefaultDependencyManager / DefaultGameRepository / GameRepository / Task / InstallerProcessRunner / Texture
+全仓 android import：0；androidx：1（RemoteMod 的 @NonNull，compileOnly 注解）
+```
+
+### 仍待回归（platform-pending，当前无调用方所以不影响编译）
+`download/ProcessService.kt`、`game/World.java`、`launch/DefaultLauncher.java`、`util/platform/MemoryUtils.java`、`util/skin/NormalizedSkin.java`
+
+### 下一步
+1. 桌面 smoke test：用 jar 拉 version_manifest → 解析 → 下一个小文件，证明这层在纯 JVM 是活的（T086–T100 的前置）。
+2. fat jar / 打进 iOS 工程。
+3. 阶段 3 剩余 29 条里，优先 T055（真跑 Forge 安装）与 T061（headless 下 ImageIO）。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
