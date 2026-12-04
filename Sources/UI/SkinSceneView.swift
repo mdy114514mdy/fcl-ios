@@ -1,161 +1,394 @@
 //
 //  SkinSceneView.swift
-//  逐项转译 FCL 的 SkinRenderer + PlayerModel + BoxMesh：
-//  模型尺寸/部件位置/UV 公式/pivot/slim 切换/相机距离/FOV/alpha 丢弃，全部照上游常量。
+//  逐项转译 FCL 的 SkinViewer + SkinRenderer：
+//  模型/UV/相机/光照/动画/拖拽旋转/回正/双指缩放/点击压扁/体素化第二层。
 //
 
 import SceneKit
 import SwiftUI
 import UIKit
 
-// MARK: - UV（同 BoxMesh.build 的 face 数组）
+// MARK: - UV
 
 struct BoxUV {
     let u: CGFloat
     let v: CGFloat
-    let w: CGFloat   // uv 宽
-    let h: CGFloat   // uv 高
-    let d: CGFloat   // uv 深
+    let w: CGFloat
+    let h: CGFloat
+    let d: CGFloat
 
     var front: CGRect { CGRect(x: u + d, y: v + d, width: w, height: h) }
     var back: CGRect { CGRect(x: u + w + 2 * d, y: v + d, width: w, height: h) }
-    /// FCL 的「右」是 -X
     var rightMinusX: CGRect { CGRect(x: u, y: v + d, width: d, height: h) }
-    /// FCL 的「左」是 +X
     var leftPlusX: CGRect { CGRect(x: u + w + d, y: v + d, width: d, height: h) }
     var top: CGRect { CGRect(x: u + d, y: v, width: w, height: d) }
     var bottom: CGRect { CGRect(x: u + w + d, y: v, width: w, height: d) }
 }
 
-// MARK: - 场景常量（照 SkinRenderer.companion）
+// MARK: - 常量（照 SkinRenderer.companion）
 
 enum SkinConst {
     static let fov: CGFloat = 50
     static let zoom: CGFloat = 0.9
     static let nearPlane: CGFloat = 0.5
     static let farPlane: CGFloat = 1500
-    static let skinTextureWidth: CGFloat = 64
-    static let skinTextureHeight: CGFloat = 64
+    static let minScale: CGFloat = 0.7
+    static let maxScale: CGFloat = 2.0
+    static let rotateStep: Float = 2
+    static let recenterTau: Float = 0.35
+    static let recenterEpsilon: Float = 0.1
+    static let squashDepth: Float = 0.08
+    static let squashDamping: Float = 10
+    static let squashFrequency: Float = 24
+    static let squashDuration: Float = 1
+    static let squashPivotY: Float = -16
 
-    /// cameraDistance = 4.5 + 16.5 / tan(fov/2) / zoom / scale，clamp 10..256
-    static func cameraDistance(scale: CGFloat = 1) -> CGFloat {
+    static func cameraDistance(scale: CGFloat, pullback: Float = 0) -> Float {
         let tanHalf = tan(fov / 2 * .pi / 180)
-        let d = 4.5 + 16.5 / tanHalf / zoom / max(0.7, min(2.0, scale))
-        return min(256, max(10, d))
+        let d = 4.5 + 16.5 / tanHalf / zoom / max(minScale, min(maxScale, scale)) + CGFloat(pullback)
+        return Float(min(256, max(10, d)))
     }
 }
 
-// MARK: - UIViewRepresentable
+// MARK: - 渲染控制器
 
-struct SkinSceneView: UIViewRepresentable {
-    var skinName: String = "alex"
-    var slim: Bool = true
+final class SkinSceneController: NSObject, SCNSceneRendererDelegate {
 
-    func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = .clear
-        view.isPlaying = false
-        view.antialiasingMode = .multisampling4X
-        view.scene = SkinScene.build(skinName: skinName, slim: slim)
-        view.pointOfView = view.scene?.rootNode.childNode(withName: "camera", recursively: false)
-        return view
-    }
+    let scene = SCNScene()
+    private let model = PlayerModel()
+    private var wrapper = SCNNode()
 
-    func updateUIView(_ uiView: SCNView, context: Context) {}
-}
+    private var animation: PlayerAnimation = WalkingAnimation()
+    private var lastTime: TimeInterval = 0
+    private var elapsed: Float = 0
+    private var squashStart: Float = -1
 
-// MARK: - 场景
+    private(set) var scale: CGFloat = 1
+    private var rotationX: Float = 0
+    private var rotationY: Float = 0
+    private var recentering = false
 
-enum SkinScene {
+    private weak var cameraNode: SCNNode?
 
-    static func build(skinName: String, slim: Bool) -> SCNScene {
-        let scene = SCNScene()
+    func build(skinName: String, animationIndex: Int) {
         scene.background.contents = UIColor.clear
 
-        guard let skin = loadSkin(skinName) else { return scene }
+        guard let skin = SkinScene.loadSkin(skinName) else { return }
 
-        let root = SCNNode()
-        root.name = "player"
-        scene.rootNode.addChildNode(root)
+        // 层级：root(wrapper) → scale → inner → parts
+        wrapper.name = "wrapper"
+        scene.rootNode.addChildNode(wrapper)
 
-        let armW: CGFloat = slim ? 3 : 4
-        let armOverlayW: CGFloat = slim ? 3.5 : 4.5
-        let armPivotX: CGFloat = slim ? 0.5 : 1
+        let scaleNode = SCNNode()
+        scaleNode.name = "scale"
+        wrapper.addChildNode(scaleNode)
 
-        // head：base(0,8,0)，Mesh offsetY 4
-        addBox(root, skin: skin, size: (8, 8, 8), pos: (0, 8 + 4, 0),
+        let inner = SCNNode()
+        inner.name = "inner"
+        scaleNode.addChildNode(inner)
+
+        let armW: CGFloat = model.slim ? 3 : 4
+        let armOverlayW: CGFloat = model.slim ? 3.5 : 4.5
+
+        // 第一层
+        attach(inner, model.head, skin: skin, size: (8, 8, 8),
+               offset: SCNVector3(0, model.headMeshOffsetY, 0),
                uv: BoxUV(u: 0, v: 0, w: 8, h: 8, d: 8))
-        // body：base(0,2,0)
-        addBox(root, skin: skin, size: (8, 12, 4), pos: (0, 2, 0),
+        attach(inner, model.body, skin: skin, size: (8, 12, 4), offset: .zero,
                uv: BoxUV(u: 16, v: 16, w: 8, h: 12, d: 4))
-        // rightArm：base(-5,6,0)，FCL 的右臂在 -X
-        addBox(root, skin: skin, size: (armW, 12, 4), pos: (-5, 6, 0),
+        attach(inner, model.rightArm, skin: skin, size: (Float(armW), 12, 4), offset: .zero,
                uv: BoxUV(u: 40, v: 16, w: armW, h: 12, d: 4))
-        // leftArm：base(5,6,0)
-        addBox(root, skin: skin, size: (armW, 12, 4), pos: (5, 6, 0),
+        attach(inner, model.leftArm, skin: skin, size: (Float(armW), 12, 4), offset: .zero,
                uv: BoxUV(u: 32, v: 48, w: armW, h: 12, d: 4))
-        // rightLeg / leftLeg：base(±1.9,-4,-0.1)
-        addBox(root, skin: skin, size: (4, 12, 4), pos: (-1.9, -4, -0.1),
+        attach(inner, model.rightLeg, skin: skin, size: (4, 12, 4), offset: .zero,
                uv: BoxUV(u: 0, v: 16, w: 4, h: 12, d: 4))
-        addBox(root, skin: skin, size: (4, 12, 4), pos: (1.9, -4, -0.1),
+        attach(inner, model.leftLeg, skin: skin, size: (4, 12, 4), offset: .zero,
                uv: BoxUV(u: 16, v: 48, w: 4, h: 12, d: 4))
 
-        // 第二层 overlay：几何放大、UV 仍按原始尺寸偏移
-        addBox(root, skin: skin, size: (9, 9, 9), pos: (0, 8 + 4, 0),
-               uv: BoxUV(u: 32, v: 0, w: 8, h: 8, d: 8))
-        addBox(root, skin: skin, size: (8.5, 12.5, 4.5), pos: (0, 2, 0),
-               uv: BoxUV(u: 16, v: 32, w: 8, h: 12, d: 4))
-        addBox(root, skin: skin, size: (armOverlayW, 12.5, 4.5), pos: (-5, 6, 0),
-               uv: BoxUV(u: 40, v: 32, w: armW, h: 12, d: 4))
-        addBox(root, skin: skin, size: (armOverlayW, 12.5, 4.5), pos: (5, 6, 0),
-               uv: BoxUV(u: 48, v: 48, w: armW, h: 12, d: 4))
-        addBox(root, skin: skin, size: (4.5, 12.5, 4.5), pos: (-1.9, -4, -0.1),
-               uv: BoxUV(u: 0, v: 32, w: 4, h: 12, d: 4))
-        addBox(root, skin: skin, size: (4.5, 12.5, 4.5), pos: (1.9, -4, -0.1),
-               uv: BoxUV(u: 0, v: 48, w: 4, h: 12, d: 4))
+        // pivot（PlayerModel.init）：臂 ±1/±0.5、腿 -6
+        model.rightArm.pivot = SCNVector3(model.slim ? -0.5 : -1, -4, 0)
+        model.leftArm.pivot = SCNVector3(model.slim ? 0.5 : 1, -4, 0)
+        model.rightLeg.pivot = SCNVector3(0, -6, 0)
+        model.leftLeg.pivot = SCNVector3(0, -6, 0)
+        model.cape.rot.y = Float.pi
 
-        // 相机：+Z 轴，看向原点，fov 50 / near 0.5 / far 1500
+        // 第二层：体素化（等价 SolidSkinLayer），挂在同一部件节点下
+        addSolidLayer(model.head, skin: skin,
+                      def: (8, 8, 8, 32, 0),
+                      min: SCNVector3(-4.5, -4.5, -4.5), max: SCNVector3(4.5, 4.5, 4.5),
+                      offset: SCNVector3(0, model.headMeshOffsetY, 0))
+        addSolidLayer(model.body, skin: skin,
+                      def: (8, 12, 4, 16, 32),
+                      min: SCNVector3(-4.25, -6.25, -2.25), max: SCNVector3(4.25, 6.25, 2.25),
+                      offset: .zero)
+        addSolidLayer(model.rightArm, skin: skin,
+                      def: (Int(armW), 12, 4, 40, 32),
+                      min: SCNVector3(-Float(armOverlayW) / 2, -6.25, -2.25),
+                      max: SCNVector3(Float(armOverlayW) / 2, 6.25, 2.25),
+                      offset: .zero)
+        addSolidLayer(model.leftArm, skin: skin,
+                      def: (Int(armW), 12, 4, 48, 48),
+                      min: SCNVector3(-Float(armOverlayW) / 2, -6.25, -2.25),
+                      max: SCNVector3(Float(armOverlayW) / 2, 6.25, 2.25),
+                      offset: .zero)
+        addSolidLayer(model.rightLeg, skin: skin,
+                      def: (4, 12, 4, 0, 32),
+                      min: SCNVector3(-2.25, -6.25, -2.25), max: SCNVector3(2.25, 6.25, 2.25),
+                      offset: .zero)
+        addSolidLayer(model.leftLeg, skin: skin,
+                      def: (4, 12, 4, 0, 48),
+                      min: SCNVector3(-2.25, -6.25, -2.25), max: SCNVector3(2.25, 6.25, 2.25),
+                      offset: .zero)
+
+        // 相机
         let camera = SCNCamera()
         camera.fieldOfView = SkinConst.fov
         camera.zNear = Double(SkinConst.nearPlane)
         camera.zFar = Double(SkinConst.farPlane)
-        camera.usesOrthographicProjection = false
         let camNode = SCNNode()
         camNode.name = "camera"
         camNode.camera = camera
-        camNode.position = SCNVector3(0, 0, SkinConst.cameraDistance())
+        camNode.position = SCNVector3(0, 0, SkinConst.cameraDistance(scale: 1))
         camNode.look(at: SCNVector3(0, 0, 0), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         scene.rootNode.addChildNode(camNode)
+        cameraNode = camNode
 
-        // 面片是 unlit（Shader 里 uLightMix=0 → light=1），这里用 constant 光照模型等价
-        return scene
+        setAnimation(index: animationIndex)
+        model.resetJoints()
+        model.applyPose(to: wrapper)
     }
 
-    // MARK: 盒子
+    func setAnimation(index: Int) {
+        switch index {
+        case 0: animation = WalkingAnimation()
+        case 1: animation = IdleAnimation()
+        case 2: animation = RunningAnimation()
+        case 3: animation = FlyingAnimation()
+        case 4: animation = WaveAnimation()
+        case 5: animation = HitAnimation()
+        case 6: animation = SwimAnimation()
+        case 7: animation = CrouchAnimation()
+        case 8: animation = SpinJumpAnimation()
+        case 9: animation = HandsUpJumpingAnimation()
+        default: animation = HandsUpRunningAnimation()
+        }
+        model.resetJoints()
+        model.progressState = 0
+    }
 
-    private static func addBox(_ parent: SCNNode, skin: CGImage,
-                               size: (CGFloat, CGFloat, CGFloat),
-                               pos: (CGFloat, CGFloat, CGFloat),
-                               uv: BoxUV) {
-        let box = SCNBox(width: size.0, height: size.1, length: size.2, chamferRadius: 0)
-        // SceneKit 面序：front(+Z) right(+X) back(-Z) left(-X) top(+Y) bottom(-Y)
-        // FCL：前(+Z) 后(-Z) 右(-X) 左(+X) 上(+Y) 下(-Y) → 右/左互换
+    // MARK: 手势
+
+    func rotate(dx: Float, dy: Float) {
+        recentering = false
+        if abs(dx) >= 1 { rotationY += SkinConst.rotateStep * dx }
+        if abs(dy) >= 1 { rotationX += SkinConst.rotateStep * dy }
+    }
+
+    func endDrag() { recentering = true }
+
+    func squashTap() { squashStart = elapsed }
+
+    func setScale(_ value: CGFloat) {
+        scale = min(SkinConst.maxScale, max(SkinConst.minScale, value))
+    }
+
+    // MARK: 渲染循环
+
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        if lastTime == 0 { lastTime = time; return }
+        let dt = Float(min(0.1, time - lastTime))
+        lastTime = time
+        elapsed += dt
+
+        // 回正
+        if recentering {
+            rotationY = wrapDegrees(rotationY)
+            rotationX = wrapDegrees(rotationX)
+            let nextYaw = rotationY * exp(-dt / SkinConst.recenterTau)
+            let nextPitch = rotationX * exp(-dt / SkinConst.recenterTau)
+            rotationY = abs(nextYaw) < SkinConst.recenterEpsilon ? 0 : nextYaw
+            rotationX = abs(nextPitch) < SkinConst.recenterEpsilon ? 0 : nextPitch
+            if rotationY == 0 && rotationX == 0 { recentering = false }
+        }
+
+        // 动画
+        animation.animate(model)
+        model.progressState += dt * animation.speed
+
+        // 压扁 + 拖拽旋转（先存原值，套用后还原，避免累积）
+        let keepScaleY = model.rootScaleY
+        let keepScaleXZ = model.rootScaleXZ
+        let keepRotX = model.rootRotationX
+        let keepRotY = model.rootRotationY
+        if let s = currentSquash() {
+            model.rootScaleY *= s
+            model.rootScaleXZ *= 1 + (1 - s) * 0.5
+        }
+        model.rootRotationX = keepRotX + rotationX * .pi / 180
+        model.rootRotationY = keepRotY + rotationY * .pi / 180
+        model.applyPose(to: wrapper)
+        model.rootScaleY = keepScaleY
+        model.rootScaleXZ = keepScaleXZ
+        model.rootRotationX = keepRotX
+        model.rootRotationY = keepRotY
+
+        if let cam = cameraNode {
+            cam.position = SCNVector3(0, 0, SkinConst.cameraDistance(scale: scale,
+                                                                    pullback: animation.cameraPullback))
+        }
+    }
+
+    private func currentSquash() -> Float? {
+        guard squashStart >= 0 else { return nil }
+        let t = elapsed - squashStart
+        if t > SkinConst.squashDuration {
+            squashStart = -1
+            return nil
+        }
+        return 1 - SkinConst.squashDepth * exp(-SkinConst.squashDamping * t) * cos(SkinConst.squashFrequency * t)
+    }
+
+    private func wrapDegrees(_ d: Float) -> Float {
+        var w = (d + 180).truncatingRemainder(dividingBy: 360)
+        if w < 0 { w += 360 }
+        return w - 180
+    }
+
+    // MARK: 构建辅助
+
+    private func attach(_ parent: SCNNode, _ part: PlayerModel.Part, skin: CGImage,
+                        size: (Float, Float, Float), offset: SCNVector3, uv: BoxUV) {
+        let node = SCNNode()
+        node.name = part.name
+
+        let box = SCNBox(width: CGFloat(size.0), height: CGFloat(size.1),
+                         length: CGFloat(size.2), chamferRadius: 0)
         let rects = [uv.front, uv.leftPlusX, uv.back, uv.rightMinusX, uv.top, uv.bottom]
-        box.materials = rects.map { makeMaterial(skin: skin, rect: $0) }
+        box.materials = rects.map { SkinScene.material(skin: skin, rect: $0) }
 
-        let node = SCNNode(geometry: box)
-        node.position = SCNVector3(pos.0, pos.1, pos.2)
+        let geo = SCNNode(geometry: box)
+        geo.position = SCNVector3(-part.pivot.x + offset.x,
+                                  -part.pivot.y + offset.y,
+                                  -part.pivot.z + offset.z)
+        node.addChildNode(geo)
+
+        part.node = node
         parent.addChildNode(node)
     }
 
-    private static func makeMaterial(skin: CGImage, rect: CGRect) -> SCNMaterial {
+    private func addSolidLayer(_ part: PlayerModel.Part, skin: CGImage,
+                               def: (Int, Int, Int, Int, Int),
+                               min: SCNVector3, max: SCNVector3, offset: SCNVector3) {
+        guard let node = part.node else { return }
+        let solid = SolidSkinLayer.build(skin: skin,
+                                         def: (def.0, def.1, def.2, def.3, def.4),
+                                         boundsMin: min, boundsMax: max)
+        solid.position = SCNVector3(-part.pivot.x + offset.x,
+                                    -part.pivot.y + offset.y,
+                                    -part.pivot.z + offset.z)
+        node.addChildNode(solid)
+    }
+}
+
+// MARK: - SwiftUI 包装
+
+struct SkinSceneView: UIViewRepresentable {
+    var skinName: String = "alex"
+    var animationIndex: Int = 0
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.backgroundColor = .clear
+        view.antialiasingMode = .multisampling4X
+        view.isPlaying = true
+        view.delegate = context.coordinator
+        context.coordinator.build(skinName: skinName, animationIndex: animationIndex)
+        view.scene = context.coordinator.scene
+        view.pointOfView = context.coordinator.scene.rootNode.childNode(withName: "camera", recursively: false)
+
+        view.addGestureRecognizer(SkinGesture.pan(coordinator: context.coordinator))
+        view.addGestureRecognizer(SkinGesture.pinch(coordinator: context.coordinator))
+        view.addGestureRecognizer(SkinGesture.tap(coordinator: context.coordinator))
+        return view
+    }
+
+    func updateUIView(_ uiView: SCNView, context: Context) {}
+
+    func makeCoordinator() -> SkinSceneController { SkinSceneController() }
+}
+
+// MARK: - 手势（闭包式，避免 selector 绑定问题）
+
+enum SkinGesture {
+    static func pan(coordinator: SkinSceneController) -> UIPanGestureRecognizer {
+        let g = ClosurePan { gesture, view in
+            let t = gesture.translation(in: view)
+            let density = UIScreen.main.scale
+            coordinator.rotate(dx: Float(t.x / density), dy: Float(t.y / density))
+            gesture.setTranslation(.zero, in: view)
+            if gesture.state == .ended || gesture.state == .cancelled {
+                coordinator.endDrag()
+            }
+        }
+        g.cancelsTouchesInView = false
+        return g
+    }
+
+    static func pinch(coordinator: SkinSceneController) -> UIPinchGestureRecognizer {
+        let g = ClosurePinch { gesture in
+            coordinator.setScale(gesture.scale)
+        }
+        g.cancelsTouchesInView = false
+        return g
+    }
+
+    static func tap(coordinator: SkinSceneController) -> UITapGestureRecognizer {
+        ClosureTap { coordinator.squashTap() }
+    }
+}
+
+final class ClosurePan: UIPanGestureRecognizer {
+    private let handler: (UIPanGestureRecognizer, UIView) -> Void
+    init(_ handler: @escaping (UIPanGestureRecognizer, UIView) -> Void) {
+        self.handler = handler
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(fire))
+    }
+    @objc private func fire(_ g: UIPanGestureRecognizer) {
+        handler(g, g.view ?? UIView())
+    }
+}
+
+final class ClosurePinch: UIPinchGestureRecognizer {
+    private let handler: (UIPinchGestureRecognizer) -> Void
+    init(_ handler: @escaping (UIPinchGestureRecognizer) -> Void) {
+        self.handler = handler
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(fire))
+    }
+    @objc private func fire(_ g: UIPinchGestureRecognizer) { handler(g) }
+}
+
+final class ClosureTap: UITapGestureRecognizer {
+    private let handler: () -> Void
+    init(_ handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(fire))
+    }
+    @objc private func fire() { handler() }
+}
+
+// MARK: - 场景工具
+
+enum SkinScene {
+    static func material(skin: CGImage, rect: CGRect) -> SCNMaterial {
         let m = SCNMaterial()
         if let cropped = skin.cropping(to: rect) {
             m.diffuse.contents = UIImage(cgImage: cropped)
         } else {
             m.diffuse.contents = UIColor.clear
         }
-        // 上游：片元 alpha<0.1 discard；纹理 NEAREST；预乘 alpha 混合
         m.lightingModel = .constant
         m.isDoubleSided = false
         m.blendMode = .alpha

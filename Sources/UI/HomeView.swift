@@ -119,7 +119,7 @@ struct HomeView: View {
     // MARK: - 皮肤查看器（50% 宽、80% 高；3D 待接 SceneKit，先用像素人占位）
 
     private var skinViewer: some View {
-        SkinSceneView(skinName: "alex", slim: true)
+        SkinSceneView(skinName: "alex", animationIndex: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
