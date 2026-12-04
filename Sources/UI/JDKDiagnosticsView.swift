@@ -9,6 +9,7 @@ struct JDKDiagnosticsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var results: [JDKCheckResult] = []
+    @State private var jit: JITDiagResult?
     @State private var running = false
     @State private var tested = false
 
@@ -19,6 +20,7 @@ struct JDKDiagnosticsView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         header
+                        if let jit { jitCard(jit) }
                         if running {
                             HStack(spacing: 8) {
                                 ProgressView().tint(Theme.accent)
@@ -57,6 +59,32 @@ struct JDKDiagnosticsView: View {
             }
             .task { start() }
         }
+    }
+
+    private func jitCard(_ r: JITDiagResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(r.usable ? "✅" : "⚠️")
+                Text("JIT")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                Spacer()
+                Text(r.summary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(r.usable ? Theme.accent : Theme.danger)
+            }
+            checkLine("系统版本", r.systemSupported, r.systemSupported ? "" : "需 iOS 17.4+")
+            checkLine("get-task-allow", r.getTaskAllow, r.getTaskAllow ? "" : "当前签名缺该权限")
+            checkLine("可执行内存", r.jitReady, r.jitReady ? "" : "mprotect RWX 失败")
+            checkLine("TXM/SPTM", true, r.txmText)
+            if !r.usable, r.systemSupported, r.getTaskAllow {
+                Text("点首页红条的「重新申请」跳 StikDebug 获取权限。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textDim)
+            }
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var header: some View {
@@ -134,9 +162,12 @@ struct JDKDiagnosticsView: View {
         running = true
         tested = false
         Task {
-            let r = await Task.detached(priority: .userInitiated) { JDKProbe.runAll() }.value
+            let snapshot = await Task.detached(priority: .userInitiated) {
+                (JDKProbe.runAll(), JITDiagProbe.run())
+            }.value
             await MainActor.run {
-                results = r
+                results = snapshot.0
+                jit = snapshot.1
                 running = false
                 tested = true
             }
