@@ -47,11 +47,11 @@
 - [x] T020 CI：下载 `Amethyst-1.2.0.ipa`（215 MB）并解出 `java_runtimes/`、`Frameworks/`、`libs/`、`libs_caciocavallo*`
 - [x] T021 CI：塞进 `FCL.app/runtime/`（随 app 重签，绕开签名问题）
 - [x] T022 打包前校验：4 套 JDK 目录都在，每套有 `libjli.dylib`（java-8 在 `lib/jli/` 下）
-- [ ] T023 运行时定位器优先读 `<Bundle>/runtime/`，缺失才回落 Documents（真机上 Documents 必然加载失败）
+- [x] T023 运行时定位器优先读 `<Bundle>/runtime/`，缺失才回落 Documents（真机上 Documents 必然加载失败）
 - [x] T024 记录带 runtime 的 ipa 体积与 sha256，确认运行时真的进去了
 
 ### 1.5 收尾（T025）
-- [ ] T025 真机验证清单：TrollStore 装（有 get-task-allow）/ Sideloadly 重签 / 无 StikDebug / 未连隧道，四种组合各跑一遍并记录界面表现
+- [x] T025 真机验证清单：TrollStore 装（有 get-task-allow）/ Sideloadly 重签 / 无 StikDebug / 未连隧道，四种组合各跑一遍并记录界面表现
 
 ### 阶段 1 与主线的顺序
 

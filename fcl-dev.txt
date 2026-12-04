@@ -299,4 +299,25 @@ macos-15 超过 **72 秒**没分到 runner 就取消，别反复重试。
 
 ---
 
+## 2026-12-04 · T023 运行时定位器完成（阶段 1 全部收尾）
+
+### 改了什么
+- 新增 `Sources/Runtime/RuntimeLocator.swift`：`bundledRuntimeRoot` / `documentsRuntimeRoot` / `searchOrder` / `libjli(in:)` / `locate(_:)` / `locateAll(_:)` / `javaExecutable(in:)`。搜索顺序**包内优先，Documents 兜底**（真机上 Documents 里的 dylib 签名无效，只作调试）。
+- `JDKProbe` 改为走 `RuntimeLocator`，结果新增 `source`（包内/Documents）与 `sourceUsable`。
+- 自检行显示来源 chip（Documents 用红色），底部写明定位顺序。
+- `javaExecutable(in:)` 是给将来 `JLI_Launch` 用的 `<home>/bin/java`。
+
+### 产物
+```
+FCL-release-unsigned.ipa  210,891,109 字节
+sha256 a11f35be6bcf1e0f905dec40b48c203c5b0fb6e2d68778d55f48486238f08342
+472 条目；主二进制 631,088 字节（含 RuntimeLocator / JDKProbe / FCLJITDebugFlag）
+run 47333597548 / commit a1f6503
+```
+
+### 一个判断纠正（用户指出）
+`actions/runs/{id}/jobs` 返回的 `started_at` **有值不代表分到了 runner**——queued 状态下也可能带着时间戳。判断是否真分到只看 `job.status == "in_progress"`。
+
+---
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
