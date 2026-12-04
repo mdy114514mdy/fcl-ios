@@ -94,15 +94,15 @@ final class SkinSceneController: NSObject, SCNSceneRendererDelegate {
         attach(inner, model.head, skin: skin, size: (8, 8, 8),
                offset: SCNVector3(0, model.headMeshOffsetY, 0),
                uv: BoxUV(u: 0, v: 0, w: 8, h: 8, d: 8))
-        attach(inner, model.body, skin: skin, size: (8, 12, 4), offset: .zero,
+        attach(inner, model.body, skin: skin, size: (8, 12, 4), offset: SCNVector3Zero,
                uv: BoxUV(u: 16, v: 16, w: 8, h: 12, d: 4))
-        attach(inner, model.rightArm, skin: skin, size: (Float(armW), 12, 4), offset: .zero,
+        attach(inner, model.rightArm, skin: skin, size: (Float(armW), 12, 4), offset: SCNVector3Zero,
                uv: BoxUV(u: 40, v: 16, w: armW, h: 12, d: 4))
-        attach(inner, model.leftArm, skin: skin, size: (Float(armW), 12, 4), offset: .zero,
+        attach(inner, model.leftArm, skin: skin, size: (Float(armW), 12, 4), offset: SCNVector3Zero,
                uv: BoxUV(u: 32, v: 48, w: armW, h: 12, d: 4))
-        attach(inner, model.rightLeg, skin: skin, size: (4, 12, 4), offset: .zero,
+        attach(inner, model.rightLeg, skin: skin, size: (4, 12, 4), offset: SCNVector3Zero,
                uv: BoxUV(u: 0, v: 16, w: 4, h: 12, d: 4))
-        attach(inner, model.leftLeg, skin: skin, size: (4, 12, 4), offset: .zero,
+        attach(inner, model.leftLeg, skin: skin, size: (4, 12, 4), offset: SCNVector3Zero,
                uv: BoxUV(u: 16, v: 48, w: 4, h: 12, d: 4))
 
         // pivot（PlayerModel.init）：臂 ±1/±0.5、腿 -6
@@ -120,25 +120,25 @@ final class SkinSceneController: NSObject, SCNSceneRendererDelegate {
         addSolidLayer(model.body, skin: skin,
                       def: (8, 12, 4, 16, 32),
                       min: SCNVector3(-4.25, -6.25, -2.25), max: SCNVector3(4.25, 6.25, 2.25),
-                      offset: .zero)
+                      offset: SCNVector3Zero)
         addSolidLayer(model.rightArm, skin: skin,
                       def: (Int(armW), 12, 4, 40, 32),
                       min: SCNVector3(-Float(armOverlayW) / 2, -6.25, -2.25),
                       max: SCNVector3(Float(armOverlayW) / 2, 6.25, 2.25),
-                      offset: .zero)
+                      offset: SCNVector3Zero)
         addSolidLayer(model.leftArm, skin: skin,
                       def: (Int(armW), 12, 4, 48, 48),
                       min: SCNVector3(-Float(armOverlayW) / 2, -6.25, -2.25),
                       max: SCNVector3(Float(armOverlayW) / 2, 6.25, 2.25),
-                      offset: .zero)
+                      offset: SCNVector3Zero)
         addSolidLayer(model.rightLeg, skin: skin,
                       def: (4, 12, 4, 0, 32),
                       min: SCNVector3(-2.25, -6.25, -2.25), max: SCNVector3(2.25, 6.25, 2.25),
-                      offset: .zero)
+                      offset: SCNVector3Zero)
         addSolidLayer(model.leftLeg, skin: skin,
                       def: (4, 12, 4, 0, 48),
                       min: SCNVector3(-2.25, -6.25, -2.25), max: SCNVector3(2.25, 6.25, 2.25),
-                      offset: .zero)
+                      offset: SCNVector3Zero)
 
         // 相机
         let camera = SCNCamera()
