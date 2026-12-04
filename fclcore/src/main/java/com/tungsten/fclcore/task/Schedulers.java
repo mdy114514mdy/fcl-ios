@@ -19,9 +19,6 @@ package com.tungsten.fclcore.task;
 
 import static com.tungsten.fclcore.util.Lang.threadPool;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.tungsten.fclcore.util.Logging;
 
 import java.util.concurrent.*;
@@ -32,6 +29,16 @@ public final class Schedulers {
     }
 
     private static volatile ExecutorService IO_EXECUTOR;
+
+    /**
+     * Android 版这里是主线程 Looper；纯 JVM（iOS / 桌面）用单线程串行执行器，
+     * 保持「回调都在同一个线程、且不阻塞调用方」的语义。
+     */
+    private static final ExecutorService UI_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "fcl-ui");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * Get singleton instance of the thread pool for I/O operations,
@@ -55,8 +62,7 @@ public final class Schedulers {
     }
 
     public static Executor androidUIThread() {
-        Handler handler = new Handler(Looper.getMainLooper());
-        return handler::post;
+        return UI_EXECUTOR;
     }
 
     public static Executor defaultScheduler() {
@@ -72,6 +78,8 @@ public final class Schedulers {
 
         if (IO_EXECUTOR != null)
             IO_EXECUTOR.shutdownNow();
+
+        UI_EXECUTOR.shutdownNow();
     }
 
 }

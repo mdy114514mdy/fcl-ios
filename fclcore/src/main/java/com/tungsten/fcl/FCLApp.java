@@ -15,6 +15,16 @@ public final class FCLApp {
     public interface Context {
         String getString(int resId);
 
+        /** Android 资源支持 getString(id, args...)，这里用 String.format 等价实现。 */
+        default String getString(int resId, Object... args) {
+            String template = getString(resId);
+            try {
+                return String.format(template, args);
+            } catch (RuntimeException e) {
+                return template;
+            }
+        }
+
         String getPackageName();
 
         File getFilesDir();

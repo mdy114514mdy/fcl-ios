@@ -17,6 +17,7 @@
  */
 package com.tungsten.fclcore.auth.offline;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
@@ -24,18 +25,21 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Map;
 
-import static java.util.Objects.requireNonNull;
+import javax.imageio.ImageIO;
 
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import static java.util.Objects.requireNonNull;
 
 import com.tungsten.fclcore.util.Hex;
 
+/**
+ * 皮肤贴图。Android 版用 Bitmap，这里换成 {@link BufferedImage}，行为保持一致：
+ * 同样的宽高与像素值算出同一个 SHA-256 作为 hash。
+ */
 public final class Texture {
     private final String hash;
-    private final Bitmap image;
+    private final BufferedImage image;
 
-    public Texture(String hash, Bitmap image) {
+    public Texture(String hash, BufferedImage image) {
         this.hash = requireNonNull(hash);
         this.image = requireNonNull(image);
     }
@@ -44,7 +48,7 @@ public final class Texture {
         return hash;
     }
 
-    public Bitmap getImage() {
+    public BufferedImage getImage() {
         return image;
     }
 
@@ -58,7 +62,7 @@ public final class Texture {
         return textures.get(hash);
     }
 
-    private static String computeTextureHash(Bitmap img) {
+    private static String computeTextureHash(BufferedImage img) {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
@@ -66,8 +70,8 @@ public final class Texture {
             throw new RuntimeException(e);
         }
 
-        int width = (int) img.getWidth();
-        int height = (int) img.getHeight();
+        int width = img.getWidth();
+        int height = img.getHeight();
         byte[] buf = new byte[4096];
 
         putInt(buf, 0, width);
@@ -75,7 +79,7 @@ public final class Texture {
         int pos = 8;
         for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
-                putInt(buf, pos, img.getPixel(x, y));
+                putInt(buf, pos, img.getRGB(x, y));
                 if (buf[pos + 0] == 0) {
                     buf[pos + 1] = buf[pos + 2] = buf[pos + 3] = 0;
                 }
@@ -102,15 +106,14 @@ public final class Texture {
 
     public static Texture loadTexture(InputStream in) throws IOException {
         if (in == null) return null;
-        Bitmap img;
+        BufferedImage img;
         try (InputStream is = in) {
-            img = BitmapFactory.decodeStream(is);
+            img = ImageIO.read(is);
         }
-
         return loadTexture(img);
     }
 
-    public static Texture loadTexture(Bitmap image) {
+    public static Texture loadTexture(BufferedImage image) {
         if (image == null) return null;
 
         String hash = computeTextureHash(image);
@@ -121,12 +124,7 @@ public final class Texture {
         }
 
         Texture texture = new Texture(hash, image);
-        existent = textures.putIfAbsent(hash, texture);
-
-        if (existent != null) {
-            return existent;
-        }
+        textures.put(hash, texture);
         return texture;
     }
-
 }

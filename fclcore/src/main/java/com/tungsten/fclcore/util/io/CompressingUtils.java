@@ -20,7 +20,6 @@ package com.tungsten.fclcore.util.io;
 import com.github.junrar.Archive;
 import com.github.junrar.exception.RarException;
 import com.github.junrar.rarfile.FileHeader;
-import com.sun.nio.zipfs.ZipFileSystemProvider;
 import com.tungsten.fclcore.util.Lang;
 import com.tungsten.fclcore.util.platform.OperatingSystem;
 import com.tungsten.fclcore.util.tree.ZipFileTree;
@@ -44,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.nio.file.spi.FileSystemProvider;
 import java.util.Enumeration;
@@ -60,8 +60,6 @@ import java.util.zip.ZipException;
  * @author huangyuhui
  */
 public final class CompressingUtils {
-
-    private static final FileSystemProvider ZIPFS_PROVIDER = new ZipFileSystemProvider();
 
     private CompressingUtils() {
     }
@@ -258,10 +256,9 @@ public final class CompressingUtils {
         if (useTempFile)
             env.put("useTempFile", true);
         try {
-            if (ZIPFS_PROVIDER == null)
-                throw new FileSystemNotFoundException("Module jdk.zipfs does not exist");
-
-            return ZIPFS_PROVIDER.newFileSystem(zipFile, env);
+            // JDK 9+ 的 zipfs 在 jdk.zipfs 模块里，ZipFileSystemProvider 是内部类；
+            // 用标准入口 FileSystems.newFileSystem(Path, Map) —— 它内部就是同一个实现。
+            return FileSystems.newFileSystem(zipFile, env);
         } catch (UnsupportedOperationException ex) {
             throw new ZipException("Not a zip file");
         } catch (FileSystemNotFoundException ex) {
