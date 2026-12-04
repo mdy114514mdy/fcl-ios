@@ -1,9 +1,8 @@
 //
 //  HomeView.swift
-//  逐项照 page_version_list.xml：
-//  左侧 30% 列 = 搜索框 + profile 列表 + 刷新/新建/渲染器三个文字按钮（贴底）
-//  右侧 70% 列 = 分类 Tab（顶部圆角背景）+ 版本列表（marginTop 3dp）
-//  外层 padding 10dp，两列间距 10dp。
+//  逐项照 FCL 首页（ui_main.xml + activity_main.xml 的 left_menu / right_menu）：
+//  壁纸背景 → 左竖排菜单 | 中间（公告 40% + 皮肤 50%/80% 高）| 右侧（账号 + 版本卡 + 启动）
+//  右上角 FPS，底部居中 DynamicIsland 标题位。
 //
 
 import SwiftUI
@@ -11,29 +10,44 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var state: AppState
     @State private var menuIndex = 0
-    @State private var query = ""
-    @State private var tab = 0
     @State private var showDiagnostics = false
-
-    private let tabs = ["全部", "Fabric", "Forge", "NeoForge", "其他"]
+    @State private var showAnnouncement = true
 
     var body: some View {
-        HStack(spacing: 0) {
-            LeftMenu(selected: $menuIndex, runtimeReady: state.runtimeCount > 0) {
-                showDiagnostics = true
-            }
+        GeometryReader { geo in
+            let rightWidth = max(180, geo.size.width * 0.22)
 
-            GeometryReader { geo in
-                HStack(alignment: .top, spacing: 10) {
-                    leftColumn
-                        .frame(width: max(110, geo.size.width * 0.3))
-                    rightColumn
+            ZStack(alignment: .topLeading) {
+                wallpaper
+
+                HStack(alignment: .top, spacing: 0) {
+                    LeftMenu(selected: $menuIndex, runtimeReady: state.runtimeCount > 0) {
+                        showDiagnostics = true
+                    }
+
+                    HStack(alignment: .center, spacing: 0) {
+                        if showAnnouncement {
+                            announcement
+                                .frame(width: (geo.size.width - rightWidth) * 0.40 * 0.86)
+                        }
+                        skinViewer
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    rightMenu
+                        .frame(width: rightWidth)
                 }
-                .padding(10)
+
+                // 右上 FPS
+                fpsBadge
+                    .padding(.top, 10)
+                    .padding(.trailing, 12)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .background(Theme.page.ignoresSafeArea())
-        .navigationBarHidden(true)
+        .statusBarHidden(true)
         .sheet(isPresented: $showDiagnostics) {
             JDKDiagnosticsView()
         }
@@ -42,133 +56,181 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - 左列（30%）
+    // MARK: - 壁纸（FCL 用可自定义的视频/图片，这里先用天空渐变占位）
 
-    private var leftColumn: some View {
+    private var wallpaper: some View {
+        GeometryReader { geo in
+            Image("background_light")
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: - 公告卡（40% 宽、撑满高、白卡 tint 成半透明主题色）
+
+    private var announcement: some View {
         VStack(spacing: 0) {
-            // FCLEditText：单行、文字居中、hint「搜索」
-            TextField("搜索", text: $query)
-                .font(.system(size: 14))
-                .multilineTextAlignment(.center)
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-                .padding(.bottom, 8)
+            VStack(spacing: 0) {
+                Text("公告：关于 1.3.1.5")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.onPanel)
+                    .padding(10)
 
-            // profile_list：ListView 撑满
-            VStack(spacing: 6) {
-                profileRow("默认")
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
+                Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1)
 
-            // 刷新 / 新建 / 渲染器
-            plainButton("刷新") { state.refreshRuntime() }
-                .padding(.bottom, 8)
-            plainButton("新建") { state.addInstance() }
-                .padding(.bottom, 8)
-            plainButton("渲染器") { showDiagnostics = true }
-        }
-    }
-
-    private func profileRow(_ name: String) -> some View {
-        HStack {
-            Text(name)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.text)
-            Spacer()
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func plainButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.accentDeep)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - 右列（70%）
-
-    private var rightColumn: some View {
-        VStack(spacing: 0) {
-            JITBanner()
-
-            // FCLTabLayout：背景 bg_tab_top_rounded（顶部两角 8dp）
-            HStack(spacing: 0) {
-                ForEach(Array(tabs.enumerated()), id: \.offset) { idx, name in
-                    VStack(spacing: 0) {
-                        Text(name)
-                            .font(.system(size: 13, weight: tab == idx ? .medium : .regular))
-                            .foregroundStyle(tab == idx ? Theme.accentDeep : Theme.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                        Rectangle()
-                            .fill(tab == idx ? Theme.accent : .clear)
-                            .frame(height: 2)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { tab = idx } }
-                }
-            }
-            .background(
-                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
-                    .fill(Theme.card)
-            )
-
-            // RecyclerView：marginTop 3dp
-            versionList
-                .padding(.top, 3)
-        }
-    }
-
-    private var filtered: [GameInstance] {
-        state.instances.filter { inst in
-            let matchQuery = query.isEmpty
-                || inst.name.localizedCaseInsensitiveContains(query)
-                || inst.mcVersion.localizedCaseInsensitiveContains(query)
-            guard matchQuery else { return false }
-            switch tab {
-            case 1: return inst.loader == .fabric || inst.loader == .quilt
-            case 2: return inst.loader == .forge
-            case 3: return inst.loader == .neoforge
-            case 4: return inst.loader == .vanilla
-            default: return true
-            }
-        }
-    }
-
-    private var versionList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(filtered) { inst in
-                    VersionRow(
-                        instance: inst,
-                        selected: inst.id == state.selectedID,
-                        onSelect: { state.selectedID = inst.id },
-                        onDelete: { state.remove(inst) }
-                    )
-                    .onTapGesture { state.selectedID = inst.id }
-                    .contextMenu {
-                        Button("启动") { state.play(inst) }
-                        Button("删除", role: .destructive) { state.remove(inst) }
-                    }
-                }
-                if filtered.isEmpty {
-                    Text("没有匹配的版本")
+                ScrollView {
+                    Text("""
+                    如果你发现更新到 1.3.1.5 后在部分需要选择文件夹的操作中启动器发生崩溃，可以前往 GitHub（https://github.com/FCL-Team/FoldCraftLauncher/releases/tag/1.3.1.5）或是 https://pan.quark.cn/s/8a47b4534956 重新下载最新版本。
+                    """)
                         .font(.system(size: 13))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.top, 40)
+                        .foregroundStyle(Theme.onPanel)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1)
+
+                Text("日期：2026.06.28")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.onPanel)
+                    .padding(10)
+            }
+            .frame(maxHeight: .infinity)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showAnnouncement = false }
+            } label: {
+                Text("不再显示")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.onPanel)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+        }
+    }
+
+    // MARK: - 皮肤查看器（50% 宽、80% 高；3D 待接 SceneKit，先用像素人占位）
+
+    private var skinViewer: some View {
+        SkinSceneView(skinName: "steve")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - 右侧：账号 + 版本卡 + 启动
+
+    private var rightMenu: some View {
+        VStack(spacing: 0) {
+            // account：头像 52 + 名字 16sp bold + 提示 12sp
+            Button {
+            } label: {
+                VStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.white.opacity(0.28))
+                        .frame(width: 52, height: 52)
+                        .overlay(
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 24))
+                                .foregroundStyle(Theme.onPanel)
+                        )
+                    Text("没有账户")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Theme.onPanel)
+                    Text("点击添加账户")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.onPanelDim)
                 }
             }
-            .padding(.bottom, 8)
+            .buttonStyle(.plain)
+            .padding(.top, 26)
+
+            Spacer()
+
+            // version_card：padding 8/6/4/6，图标 30 + 名字 14sp bold + 提示 11sp + 设置 28
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 30, height: 30)
+                    .overlay(
+                        Image("ic_build")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 16, height: 16)
+                            .foregroundStyle(Theme.onPanel)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.selectedID.flatMap { id in state.instances.first { $0.id == id }?.name } ?? "没有版本")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.onPanel)
+                        .lineLimit(1)
+                    Text(state.selectedID.flatMap { id in state.instances.first { $0.id == id }?.mcVersion } ?? "点击选择版本")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.onPanelDim)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    showDiagnostics = true
+                } label: {
+                    Image("ic_settings")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
+                        .foregroundStyle(Theme.onPanel)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
+            .padding(.vertical, 6)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 10)
+
+            // start：图标 20 + 「启动」16sp bold，marginH 10 / marginBottom 10
+            Button {
+                if let id = state.selectedID, let inst = state.instances.first(where: { $0.id == id }) {
+                    state.play(inst)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Theme.onPanel)
+                    Text("启动")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Theme.onPanel)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .padding(.top, 10)
         }
+    }
+
+    // MARK: - FPS
+
+    private var fpsBadge: some View {
+        Text("60")
+            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .foregroundStyle(Theme.onPanel)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.panelStrong, in: RoundedRectangle(cornerRadius: 6))
     }
 }
+

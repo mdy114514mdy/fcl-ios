@@ -1,34 +1,37 @@
 //
 //  Theme.swift
-//  配色照 FCL 安卓版：浅灰页面 + 白卡片 + 蓝灰主题色（#7797CF）。
+//  配色照 FCL：主题色 #7797CF，卡片在半透明主题色上（auto_tint），文字白色。
 //
 
 import SwiftUI
 
 enum Theme {
-    /// 页面背景（FCL 的 ui_bg_color 是 #40F4F4F4，等效于纯浅灰）
-    static let page = Color(hex: 0xF4F4F4)
-    /// 卡片（bg_container_white：纯白 + 8dp 圆角）
+    /// 页面/容器背景（壁纸下层）
+    static let page = Color(hex: 0x7797CF)
     static let card = Color(hex: 0xFFFFFF)
-    /// 次级容器（输入框、chip 底）
-    static let field = Color(hex: 0xEFEFEF)
 
-    /// 主题色（default_theme_color / default_theme_color_dark）
+    /// 半透明面板（FCL 的 ui_bg_color + auto_tint 实际观感）
+    static let panel = Color(hex: 0x7797CF, alpha: 0.62)
+    static let panelStrong = Color(hex: 0x5B7CBE, alpha: 0.92)
+    static let panelBorder = Color(hex: 0xFFFFFF, alpha: 0.22)
+
     static let accent = Color(hex: 0x7797CF)
     static let accentDeep = Color(hex: 0x4E77C1)
 
     /// 文字
     static let text = Color(hex: 0x0E0E0E)
     static let textSecondary = Color(hex: 0x757575)
+    static let onPanel = Color(hex: 0xFFFFFF)
+    static let onPanelDim = Color(hex: 0xEAF0FA)
     static let divider = Color(hex: 0xE4E4E4)
 
     static let danger = Color(hex: 0xD64545)
-    static let success = Color(hex: 0x2E7D32)
+    static let success = Color(hex: 0x6EDB6E)
 
-    // 兼容旧命名（JITBanner 等处已引用）
+    // 兼容旧命名
     static let background = page
     static let surface = card
-    static let surfaceHigh = field
+    static let surfaceHigh = Color(hex: 0xEFEFEF)
     static let textDim = textSecondary
 }
 

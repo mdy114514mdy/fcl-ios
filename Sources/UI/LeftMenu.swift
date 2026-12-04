@@ -1,13 +1,13 @@
 //
 //  LeftMenu.swift
-//  照 activity_main.xml 的 left_menu：竖排图标菜单，背景 bg_game_menu（8dp 圆角 + #40F4F4F4）。
+//  照 activity_main.xml 的 left_menu：50dp 宽竖条，bg_game_menu（8dp 圆角 + 半透明），
+//  图标 24dp，项间距由 FCLMenuView 自身尺寸决定，这里按 6dp 间距近似。
 //
 
 import SwiftUI
 
 struct LeftMenu: View {
     @Binding var selected: Int
-    /// 底部状态点：运行时是否就绪，点进自检
     let runtimeReady: Bool
     let onStatusTap: () -> Void
 
@@ -45,8 +45,9 @@ struct LeftMenu: View {
         .frame(width: 50)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Theme.page.opacity(0.9))
+                .fill(Theme.panel)
         )
+        .padding(10)
     }
 
     private func menuButton(_ icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -56,7 +57,7 @@ struct LeftMenu: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 24, height: 24)
-                .foregroundStyle(active ? Theme.accentDeep : Theme.textSecondary)
+                .foregroundStyle(active ? Theme.onPanel : Theme.onPanel.opacity(0.82))
                 .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
