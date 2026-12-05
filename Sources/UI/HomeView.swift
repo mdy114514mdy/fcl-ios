@@ -42,7 +42,7 @@ struct HomeView: View {
                            alignment: .center)
                     .clipped()
 
-                    rightMenu
+                    rightMenu(height: geo.size.height)
                         .frame(width: rightWidth, height: geo.size.height)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
@@ -85,6 +85,12 @@ struct HomeView: View {
     private var avatarImage: UIImage? {
         let name = accounts.selected == nil ? "alex_head" : "steve_head"
         guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
+    }
+
+    private var grassImage: UIImage? {
+        guard let url = Bundle.main.url(forResource: "img_grass", withExtension: "png"),
               let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }
@@ -145,7 +151,7 @@ struct HomeView: View {
 
     // MARK: - 右侧：账号 + 版本卡 + 启动
 
-    private var rightMenu: some View {
+    private func rightMenu(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             // account：头像 52 + 名字 16sp bold + 提示 12sp
             Button {
@@ -175,17 +181,22 @@ struct HomeView: View {
                 }
             }
             .buttonStyle(.plain)
-            .padding(.top, 26)
+            .padding(.top, max(24, height * 0.22))
 
             Spacer()
 
             // version_card：padding 8/6/4/6，图标 30 + 名字 14sp bold + 提示 11sp + 设置 28
             HStack(spacing: 8) {
-                Image("img_grass")
-                    .resizable()
-                    .interpolation(.none)
-                    .frame(width: 30, height: 30)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                Group {
+                    if let grass = grassImage {
+                        Image(uiImage: grass).resizable().interpolation(.none)
+                    } else {
+                        Color.white.opacity(0.3)
+                    }
+                }
+                .frame(width: 30, height: 30)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 3))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.selectedID.flatMap { id in state.instances.first { $0.id == id }?.name } ?? "没有版本")
