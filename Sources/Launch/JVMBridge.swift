@@ -89,18 +89,22 @@ enum JVMBridge {
         let cargs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
         defer { cargs.forEach { free($0) } }
 
+        // fullversion / dotversion 各要一个独立的 C 字符串（不能对同一指针嵌套 withCString）
+        let fullPtr = strdup(version)
+        let dotPtr = strdup(version)
+        defer {
+            free(fullPtr)
+            free(dotPtr)
+        }
+
         var argv = cargs
-        let rc = version.withCString { full -> Int32 in
-            full.withCString { dot -> Int32 in
-                argv.withUnsafeMutableBufferPointer { buf -> Int32 in
-                    fn(Int32(args.count), buf.baseAddress,
-                       0, nil,
-                       0, nil,
-                       full, dot,
-                       nil, nil,
-                       0, 0, 0, 0)
-                }
-            }
+        let rc = argv.withUnsafeMutableBufferPointer { buf -> Int32 in
+            fn(Int32(args.count), buf.baseAddress,
+               0, nil,
+               0, nil,
+               UnsafePointer(fullPtr), UnsafePointer(dotPtr),
+               nil, nil,
+               0, 0, 0, 0)
         }
         return Result(code: rc, message: rc == 0 ? "JVM 正常退出" : "JVM 返回 \(rc)")
     }
