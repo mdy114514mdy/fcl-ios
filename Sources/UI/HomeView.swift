@@ -146,8 +146,8 @@ struct HomeView: View {
                     Image(accounts.selected == nil ? "alex_head" : "steve_head")
                         .resizable()
                         .interpolation(.none)
-                        .scaledToFill()
                         .frame(width: 52, height: 52)
+                        .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     Text(accounts.selected?.name ?? "没有账户")
