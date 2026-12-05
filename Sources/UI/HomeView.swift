@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct HomeView: View {
     @EnvironmentObject private var state: AppState
@@ -80,6 +81,14 @@ struct HomeView: View {
         .ignoresSafeArea()
     }
 
+    /// 直接从 bundle 读头像 PNG（绕开 SwiftUI 资源名查找，加载失败时退回灰块而不是空白）
+    private var avatarImage: UIImage? {
+        let name = accounts.selected == nil ? "alex_head" : "steve_head"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
+    }
+
     // MARK: - 公告卡（40% 宽、撑满高、白卡 tint 成半透明主题色）
 
     private var announcement: some View {
@@ -143,12 +152,18 @@ struct HomeView: View {
                 showAddAccount = true
             } label: {
                 VStack(spacing: 4) {
-                    Image(accounts.selected == nil ? "alex_head" : "steve_head")
-                        .resizable()
-                        .interpolation(.none)
-                        .frame(width: 52, height: 52)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Group {
+                        if let head = avatarImage {
+                            Image(uiImage: head)
+                                .resizable()
+                                .interpolation(.none)
+                        } else {
+                            Color.white.opacity(0.3)
+                        }
+                    }
+                    .frame(width: 52, height: 52)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     Text(accounts.selected?.name ?? "没有账户")
                         .font(.system(size: 16, weight: .bold))
