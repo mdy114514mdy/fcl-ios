@@ -54,7 +54,9 @@ public class CacheRepository {
     private Path commonDirectory;
     private Path cacheDirectory;
     private Path indexFile;
-    private Map<String, ETagItem> index;
+    // 默认给空表：单例的默认构造不会走 changeDirectory，
+    // 若留 null，任何 FetchTask 在 injectConnection 里都会 NPE（2026-12-05 桌面 smoke 发现）
+    private Map<String, ETagItem> index = new HashMap<>();
     private final Map<String, Storage> storages = new ConcurrentHashMap<>();
     private final ReadWriteLock lock = new ReentrantReadWriteLock();
 

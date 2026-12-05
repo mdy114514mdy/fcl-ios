@@ -57,3 +57,12 @@ dependencies {
     // 内置 HTTP 服务（Yggdrasil 本地验证 / 资源服务），纯 Java
     api("org.nanohttpd:nanohttpd:2.3.1")
 }
+
+// M1 桌面 smoke test：gradlew smoke（不打包，只跑 SmokeMain）
+tasks.register<JavaExec>("smoke") {
+    group = "verification"
+    description = "在纯 JVM 上跑 fclcore 的版本清单 → 解析 → 下载链路"
+    mainClass.set("SmokeMain")
+    classpath = sourceSets["main"].runtimeClasspath
+    standardInput = System.`in`
+}
