@@ -66,3 +66,20 @@ tasks.register<JavaExec>("smoke") {
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
 }
+
+// M2 fat jar：把 runtimeClasspath 全解压合并（不依赖 shadow 插件）
+tasks.register<Jar>("fatJar") {
+    group = "build"
+    description = "打一个包含全部依赖的 uber jar（iOS 侧 classpath 只放这一个文件）"
+    archiveClassifier.set("all")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(sourceSets["main"].output)
+    from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) }) {
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/MANIFEST.MF")
+    }
+    manifest {
+        attributes["Main-Class"] = "SmokeMain"
+    }
+    // 让 processResources 先跑，保证 assets 在里面
+    dependsOn("classes")
+}
