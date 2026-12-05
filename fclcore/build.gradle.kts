@@ -78,7 +78,7 @@ tasks.register<Jar>("fatJar") {
         exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/MANIFEST.MF")
     }
     manifest {
-        attributes["Main-Class"] = "SmokeMain"
+        attributes["Main-Class"] = "FCLSmoke"
     }
     // 让 processResources 先跑，保证 assets 在里面
     dependsOn("classes")

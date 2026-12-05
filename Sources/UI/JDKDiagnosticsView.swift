@@ -12,6 +12,8 @@ struct JDKDiagnosticsView: View {
     @State private var jit: JITDiagResult?
     @State private var running = false
     @State private var tested = false
+    @State private var javaRunning = false
+    @State private var javaLog: String?
 
     var body: some View {
         NavigationStack {
@@ -21,6 +23,7 @@ struct JDKDiagnosticsView: View {
                     VStack(spacing: 10) {
                         header
                         if let jit { jitCard(jit) }
+                        javaCard
                         if running {
                             HStack(spacing: 8) {
                                 ProgressView().tint(Theme.accent)
@@ -62,6 +65,55 @@ struct JDKDiagnosticsView: View {
                 }
             }
             .task { start() }
+        }
+    }
+
+    // MARK: - M3 JVM 探针
+
+    private var javaCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("JVM 探针（M3）")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.text)
+            Text("用包内 JDK 起一个 JVM，跑 fclcore 的 FCLSmoke：验证 JLI_Launch、类加载、资源读取。必须先拿到 JIT，否则代码缓存申请失败会直接崩。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textDim)
+
+            Button {
+                runJavaProbe()
+            } label: {
+                Text(javaRunning ? "运行中…" : "运行 JVM 探针")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(javaRunning ? Theme.textDim : Theme.accentDeep)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .disabled(javaRunning)
+
+            if let javaLog {
+                Text(javaLog)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func runJavaProbe() {
+        javaRunning = true
+        javaLog = "启动中（主线程会阻塞到 JVM 退出）…"
+        DispatchQueue.main.async {
+            let r = JVMBridge.runSmokeTest()
+            let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Documents/jvm-smoke.log")
+            let text = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "(没有日志)"
+            javaLog = "code=\(r.code)  \(r.message)\n\n" + String(text.suffix(1600))
+            javaRunning = false
         }
     }
 

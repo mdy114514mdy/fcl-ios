@@ -1,0 +1,141 @@
+//
+//  JVMBridge.swift
+//  M3：在 iOS 里用 dlopen + JLI_Launch 起一个 JVM，跑 fclcore 的探针主类。
+//  参数集照上游 PocketJLauncher / Amethyst 的 JavaLauncher.m（见 fcl-dev.txt 的启动链记录）。
+//
+
+import Foundation
+
+enum JVMBridge {
+
+    struct Result {
+        let code: Int32
+        let message: String
+        var ok: Bool { code == 0 }
+    }
+
+    /// JLI_Launch 的 C 签名（14 参数）
+    private typealias JLILaunch = @convention(c) (
+        Int32,                                              // argc
+        UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, // argv
+        Int32,                                              // jargc
+        UnsafeMutablePointer<UnsafePointer<CChar>?>?,        // jargv
+        Int32,                                              // appclassc
+        UnsafeMutablePointer<UnsafePointer<CChar>?>?,        // appclassv
+        UnsafePointer<CChar>?,                              // fullversion
+        UnsafePointer<CChar>?,                              // dotversion
+        UnsafePointer<CChar>?,                              // pname
+        UnsafePointer<CChar>?,                              // lname
+        UInt8, UInt8, UInt8, Int32                          // javaargs, cpwildcard, javaw, ergo
+    ) -> Int32
+
+    /// 必须在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）
+    static func launch(javaHome: URL, classpath: String, mainClass: String) -> Result {
+        let jli = javaHome.appendingPathComponent("lib/libjli.dylib")
+        guard FileManager.default.fileExists(atPath: jli.path) else {
+            return Result(code: -1, message: "找不到 libjli: \(jli.path)")
+        }
+        guard let handle = dlopen(jli.path, RTLD_NOW | RTLD_GLOBAL) else {
+            let err = dlerror().map { String(cString: $0) } ?? "unknown"
+            return Result(code: -2, message: "dlopen 失败: \(err)")
+        }
+        guard let sym = dlsym(handle, "JLI_Launch") else {
+            return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
+        }
+        let fn = unsafeBitCast(sym, to: JLILaunch.self)
+
+        let version = readJavaVersion(javaHome: javaHome) ?? "17"
+        let frameworks = Bundle.main.bundleURL.appendingPathComponent("runtime/Frameworks").path
+        let libs = Bundle.main.bundleURL.appendingPathComponent("runtime/libs").path
+        let home = NSHomeDirectory()
+
+        // argv[0] 必须是 <javaHome>/bin/java，否则 JLI_Launch 会把第一个 -Xmx 当程序名
+        var args: [String] = [
+            javaHome.appendingPathComponent("bin/java").path,
+            "-XstartOnFirstThread",
+            "-Xmx2g",
+            "-Xss2m",
+            "-XX:+UnlockExperimentalVMOptions",
+            "-XX:+DisablePrimordialThreadGuardPages",
+            "-XX:+MirrorMappedCodeCache",
+            "-XX:InitialCodeCacheSize=2M",
+            "-XX:ReservedCodeCacheSize=64M",
+            "-Djava.class.path=\(classpath)",
+            "-Djava.library.path=\(frameworks):\(libs)",
+            "-Duser.home=\(home)",
+            "-Duser.dir=\(home)",
+            "-Djava.io.tmpdir=\(home)/tmp",
+            "-Dorg.lwjgl.glfw.checkThread0=false",
+            "-Dorg.lwjgl.system.allocator=system",
+            "-Djava.awt.headless=true",
+            "-Dfile.encoding=UTF-8",
+            "-Dlog4j2.formatMsgNoLookups=true",
+            mainClass
+        ]
+        // JVM 的 System.out 走 fd 1，重定向到文件才能在 app 里看到探针输出
+        let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+        freopen(logPath, "w", stdout)
+        freopen(logPath, "w", stderr)
+
+        // 环境变量
+        setenv("HACK_IGNORE_START_ON_FIRST_THREAD", "1", 1)
+        setenv("LIBGL_NOINTOVLHACK", "1", 1)
+        setenv("LIBGL_NORMALIZE", "1", 1)
+        setenv("MESA_GL_VERSION_OVERRIDE", "4.1", 1)
+        setenv("JAVA_HOME", javaHome.path, 1)
+
+        // 转成 C 字符串，生命周期覆盖整个调用
+        let cargs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+        defer { cargs.forEach { free($0) } }
+
+        var argv = cargs
+        let rc = version.withCString { full -> Int32 in
+            full.withCString { dot -> Int32 in
+                argv.withUnsafeMutableBufferPointer { buf -> Int32 in
+                    fn(Int32(args.count), buf.baseAddress,
+                       0, nil,
+                       0, nil,
+                       full, dot,
+                       nil, nil,
+                       0, 0, 0, 0)
+                }
+            }
+        }
+        return Result(code: rc, message: rc == 0 ? "JVM 正常退出" : "JVM 返回 \(rc)")
+    }
+
+    /// 从 release 文件里读 JAVA_VERSION="17.0.9"
+    private static func readJavaVersion(javaHome: URL) -> String? {
+        let release = javaHome.appendingPathComponent("release")
+        guard let text = try? String(contentsOf: release, encoding: .utf8) else { return nil }
+        for line in text.split(separator: "\n") where line.hasPrefix("JAVA_VERSION=") {
+            return line.replacingOccurrences(of: "JAVA_VERSION=", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        }
+        return nil
+    }
+
+    /// 找一套可用 JDK（包内优先）
+    static func findJavaHome() -> URL? {
+        guard let runtime = Bundle.main.resourceURL?.appendingPathComponent("runtime/java_runtimes"),
+              let list = try? FileManager.default.contentsOfDirectory(atPath: runtime.path) else { return nil }
+        // 17 优先，其次 21、25、8
+        let order = ["java-17-openjdk", "java-21-openjdk", "java-25-openjdk", "java-8-openjdk"]
+        for name in order where list.contains(name) {
+            return runtime.appendingPathComponent(name)
+        }
+        return list.first.map { runtime.appendingPathComponent($0) }
+    }
+
+    /// 探针入口：跑 FCLSmoke
+    static func runSmokeTest() -> Result {
+        guard let javaHome = findJavaHome() else {
+            return Result(code: -10, message: "包内没有 java_runtimes")
+        }
+        guard let jar = Bundle.main.url(forResource: "fclcore-all", withExtension: "jar") else {
+            return Result(code: -11, message: "包内没有 fclcore-all.jar")
+        }
+        return launch(javaHome: javaHome, classpath: jar.path, mainClass: "FCLSmoke")
+    }
+}
