@@ -20,15 +20,20 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
 
-        // 必须在创建任何 SwiftUI 视图之前跑：JVM 会接管主线程直到退出
-        JVMBridge.runProbeIfRequested()
-
         let root = RootView()
             .preferredColorScheme(.light)
 
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.rootViewController = UIHostingController(rootView: root)
         window?.makeKeyAndVisible()
+
+        // 关键：不能在 didFinishLaunching 里同步跑 JVM。
+        // 此时 UIApplication 还在初始化，libjvm 的补丁会以为"没有 UIApplication"
+        // 而去创建第二个 → 'There can only be one UIApplication instance.'（多线程同时崩）。
+        // 延到 runloop 起来之后再跑（Amethyst 也是在 ViewController 里起 JVM 的）。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            JVMBridge.runProbeIfRequested()
+        }
         return true
     }
 }

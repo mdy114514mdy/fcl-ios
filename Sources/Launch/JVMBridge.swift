@@ -29,6 +29,12 @@ enum JVMBridge {
         UInt8, UInt8, UInt8, Int32                          // javaargs, cpwildcard, javaw, ergo
     ) -> Int32
 
+    /// 逐步骤写日志（CrashCatcher 已关缓冲，写一行落一行）
+    private static func trace(_ s: String) {
+        fputs("[JVMBridge] " + s + "\n", stdout)
+        fflush(stdout)
+    }
+
     /// 必须在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）
     static func launch(javaHome: URL, classpath: String, mainClass: String,
                        startOnFirstThread: Bool = false) -> Result {
@@ -36,10 +42,12 @@ enum JVMBridge {
         guard FileManager.default.fileExists(atPath: jli.path) else {
             return Result(code: -1, message: "找不到 libjli: \(jli.path)")
         }
+        trace("step1 dlopen " + jli.path)
         guard let handle = dlopen(jli.path, RTLD_NOW | RTLD_GLOBAL) else {
             let err = dlerror().map { String(cString: $0) } ?? "unknown"
             return Result(code: -2, message: "dlopen 失败: \(err)")
         }
+        trace("step2 dlopen OK, dlsym JLI_Launch")
         guard let sym = dlsym(handle, "JLI_Launch") else {
             return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
         }
@@ -120,6 +128,7 @@ enum JVMBridge {
             free(dotPtr)
         }
 
+        trace("step3 args ready (" + String(args.count) + "), calling JLI_Launch")
         var argv = cargs
         let rc = argv.withUnsafeMutableBufferPointer { buf -> Int32 in
             fn(Int32(args.count), buf.baseAddress,
@@ -129,7 +138,8 @@ enum JVMBridge {
                nil, nil,
                0, 0, 0, 0)
         }
-        return Result(code: rc, message: rc == 0 ? "JVM 正常退出" : "JVM 返回 \(rc)")
+        trace("step4 JLI_Launch returned " + String(rc))
+        return Result(code: rc, message: rc == 0 ? "JVM 正常退出" : "JVM 返回 " + String(rc))
     }
 
     /// 从 release 文件里读 JAVA_VERSION="17.0.9"
