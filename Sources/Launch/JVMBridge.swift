@@ -30,7 +30,8 @@ enum JVMBridge {
     ) -> Int32
 
     /// 必须在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）
-    static func launch(javaHome: URL, classpath: String, mainClass: String) -> Result {
+    static func launch(javaHome: URL, classpath: String, mainClass: String,
+                       startOnFirstThread: Bool = false) -> Result {
         let jli = javaHome.appendingPathComponent("lib/libjli.dylib")
         guard FileManager.default.fileExists(atPath: jli.path) else {
             return Result(code: -1, message: "找不到 libjli: \(jli.path)")
@@ -51,8 +52,14 @@ enum JVMBridge {
 
         // argv[0] 必须是 <javaHome>/bin/java，否则 JLI_Launch 会把第一个 -Xmx 当程序名
         var args: [String] = [
-            javaHome.appendingPathComponent("bin/java").path,
-            "-XstartOnFirstThread",
+            javaHome.appendingPathComponent("bin/java").path
+        ]
+        // 只有真正启动游戏（GLFW 要在 thread 0 建 UIKit 视图）才需要这个；
+        // 纯 Java 探针加它反而会要求 JVM 占住主线程，撞 SwiftUI 的 AppGraph 断言
+        if startOnFirstThread {
+            args.append("-XstartOnFirstThread")
+        }
+        args.append(contentsOf: [
             "-Xmx2g",
             "-Xss2m",
             "-XX:+UnlockExperimentalVMOptions",
@@ -71,7 +78,7 @@ enum JVMBridge {
             "-Dfile.encoding=UTF-8",
             "-Dlog4j2.formatMsgNoLookups=true",
             mainClass
-        ]
+        ])
         // JVM 的 System.out 走 fd 1，重定向到文件才能在 app 里看到探针输出
         let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
         FileManager.default.createFile(atPath: logPath, contents: nil)

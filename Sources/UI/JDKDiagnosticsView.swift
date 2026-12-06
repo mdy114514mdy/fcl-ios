@@ -107,13 +107,18 @@ struct JDKDiagnosticsView: View {
 
     private func runJavaProbe() {
         javaRunning = true
-        javaLog = "启动中（主线程会阻塞到 JVM 退出）…"
-        DispatchQueue.main.async {
+        javaLog = "启动中（后台线程跑，UI 不会卡）…"
+        // 不能放主线程：JLI_Launch 会占住 thread 0 直到 JVM 退出，
+        // SwiftUI 的 AppGraph 在视图树重建时会断言失败直接闪退
+        DispatchQueue.global(qos: .userInitiated).async {
             let r = JVMBridge.runSmokeTest()
             let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Documents/jvm-smoke.log")
             let text = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "(没有日志)"
-            javaLog = "code=\(r.code)  \(r.message)\n\n" + String(text.suffix(1600))
-            javaRunning = false
+            let text2 = "code=\(r.code)  \(r.message)\n\n" + String(text.suffix(1600))
+            DispatchQueue.main.async {
+                javaLog = text2
+                javaRunning = false
+            }
         }
     }
 
