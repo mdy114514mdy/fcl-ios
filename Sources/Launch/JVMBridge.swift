@@ -180,6 +180,10 @@ enum JVMBridge {
         guard let jar = Bundle.main.url(forResource: "fclcore-all", withExtension: "jar") else {
             return Result(code: -11, message: "包内没有 fclcore-all.jar")
         }
-        return launch(javaHome: javaHome, classpath: jar.path, mainClass: "FCLSmoke")
+        // 必须带 -XstartOnFirstThread：JVM 不知道主线程归属时，
+        // 初始化阶段会在错误线程调 UIKit，抛 'Must be called from the main thread.'
+        // 调用点本身在 FCLApp.init()（主线程），三个条件同时满足
+        return launch(javaHome: javaHome, classpath: jar.path, mainClass: "FCLSmoke",
+                      startOnFirstThread: true)
     }
 }
