@@ -77,13 +77,13 @@ enum JVMBridge {
             "-Djava.awt.headless=true",
             "-Dfile.encoding=UTF-8",
             "-Dlog4j2.formatMsgNoLookups=true",
+            "-XX:ErrorFile=\(home)/Documents/hs_err_%p.log",
             mainClass
         ])
-        // JVM 的 System.out 走 fd 1，重定向到文件才能在 app 里看到探针输出
+        // 关键：先装崩溃取证（freopen + 关缓冲 + 信号），再起 JVM。
+        // 上一版只 freopen 不关缓冲，崩溃时日志是 0 字节。
         let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
-        FileManager.default.createFile(atPath: logPath, contents: nil)
-        freopen(logPath, "w", stdout)
-        freopen(logPath, "w", stderr)
+        CrashCatcher.install(logPath: logPath)
 
         // 环境变量
         setenv("HACK_IGNORE_START_ON_FIRST_THREAD", "1", 1)
@@ -143,8 +143,13 @@ enum JVMBridge {
         guard FileManager.default.fileExists(atPath: flag) else { return }
         try? FileManager.default.removeItem(atPath: flag)
 
+        let flagName = "jvm-running.flag"
+        let flagPath = (home as NSString).appendingPathComponent("Documents/" + flagName)
+        CrashCatcher.markRunning(flagPath)
+
         let started = Date()
         let r = runSmokeTest()
+        CrashCatcher.clearRunning(flagPath)
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
 
         let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
