@@ -27,6 +27,9 @@ enum CrashCatcher {
         setvbuf(stdout, nil, _IONBF, 0)
         setvbuf(stderr, nil, _IONBF, 0)
 
+        // 诊断：让 dyld 打印每个被 dlopen 的库，定位 IOKit HID 注册来自哪个 dylib
+        setenv("DYLD_PRINT_LIBRARIES", "1", 1)
+
         let handler: @convention(c) (Int32) -> Void = { sig in
             let head = "*** FCL caught signal ***\n"
             head.withCString { _ = write(STDERR_FILENO, $0, strlen($0)) }
