@@ -14,6 +14,12 @@ struct FCLApp: App {
     @StateObject private var accounts = AccountStore()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        // 探针必须在 SwiftUI 视图树建立之前跑完：JVM 与 SwiftUI 同时活跃会撞
+        // 「AppGraph.shared may only be set once」直接闪退
+        JVMBridge.runProbeIfRequested()
+    }
+
     var body: some Scene {
         WindowGroup {
             HomeView()

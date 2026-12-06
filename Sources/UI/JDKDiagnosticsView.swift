@@ -64,7 +64,10 @@ struct JDKDiagnosticsView: View {
                         .foregroundStyle(running ? Theme.textDim : Theme.accent)
                 }
             }
-            .task { start() }
+            .task {
+                loadProbeResult()
+                start()
+            }
         }
     }
 
@@ -106,19 +109,18 @@ struct JDKDiagnosticsView: View {
     }
 
     private func runJavaProbe() {
-        javaRunning = true
-        javaLog = "启动中（后台线程跑，UI 不会卡）…"
-        // 不能放主线程：JLI_Launch 会占住 thread 0 直到 JVM 退出，
-        // SwiftUI 的 AppGraph 在视图树重建时会断言失败直接闪退
-        DispatchQueue.global(qos: .userInitiated).async {
-            let r = JVMBridge.runSmokeTest()
-            let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Documents/jvm-smoke.log")
-            let text = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "(没有日志)"
-            let text2 = "code=\(r.code)  \(r.message)\n\n" + String(text.suffix(1600))
-            DispatchQueue.main.async {
-                javaLog = text2
-                javaRunning = false
-            }
+        // JVM 不能和 SwiftUI 同时活着，所以这里只写标记，真正的启动放到下次冷启动
+        let home = NSHomeDirectory()
+        let flag = (home as NSString).appendingPathComponent("Documents/\(JVMBridge.probeFlagName)")
+        FileManager.default.createFile(atPath: flag, contents: nil)
+        javaLog = "已标记。请**完全退出 app**（上滑杀掉），再打开——探针会在启动时跑完，然后回到这一页看结果。"
+    }
+
+    private func loadProbeResult() {
+        let home = NSHomeDirectory()
+        let path = (home as NSString).appendingPathComponent("Documents/\(JVMBridge.probeResultName)")
+        if let text = try? String(contentsOfFile: path, encoding: .utf8), !text.isEmpty {
+            javaLog = text
         }
     }
 

@@ -127,6 +127,39 @@ enum JVMBridge {
         return nil
     }
 
+
+    // MARK: - 启动期探针（关键：必须在 SwiftUI 视图树建立之前跑）
+
+    static let probeFlagName = ".run-jvm-probe"
+    static let probeResultName = "jvm-probe-result.txt"
+
+    /// 由 `FCLApp.init()` 调用。有标记就跑一次 FCLSmoke，结果落到 Documents。
+    /// 放在 init 里是因为 JVM 与 SwiftUI 不能同时活跃（否则撞
+    /// 「AppGraph.shared may only be set once」直接闪退）。
+    static func runProbeIfRequested() {
+        let home = NSHomeDirectory()
+        let flag = (home as NSString).appendingPathComponent("Documents/" + probeFlagName)
+        let resultPath = (home as NSString).appendingPathComponent("Documents/" + probeResultName)
+        guard FileManager.default.fileExists(atPath: flag) else { return }
+        try? FileManager.default.removeItem(atPath: flag)
+
+        let started = Date()
+        let r = runSmokeTest()
+        let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+
+        let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
+        let log = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "(没有日志)"
+
+        let report = """
+        ===== JVM 探针（启动期）=====
+        code=\(r.code)   \(r.message)   耗时 \(elapsed) ms
+        javaHome: \(findJavaHome()?.path ?? "(未找到)")
+
+        \(log)
+        """
+        try? report.write(toFile: resultPath, atomically: true, encoding: .utf8)
+    }
+
     /// 找一套可用 JDK（包内优先）
     static func findJavaHome() -> URL? {
         guard let runtime = Bundle.main.resourceURL?.appendingPathComponent("runtime/java_runtimes"),
