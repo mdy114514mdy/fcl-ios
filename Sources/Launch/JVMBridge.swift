@@ -48,6 +48,13 @@ enum JVMBridge {
         let version = readJavaVersion(javaHome: javaHome) ?? "17"
         let frameworks = Bundle.main.bundleURL.appendingPathComponent("runtime/Frameworks").path
         let libs = Bundle.main.bundleURL.appendingPathComponent("runtime/libs").path
+        // cacio 等依赖在 runtime/libs 下，必须一起进 classpath
+        let runtimeJars: String = {
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: libs)) ?? []
+            return files.filter { $0.hasSuffix(".jar") }
+                        .map { libs + "/" + $0 }
+                        .joined(separator: ":")
+        }()
         let home = NSHomeDirectory()
 
         // argv[0] 必须是 <javaHome>/bin/java，否则 JLI_Launch 会把第一个 -Xmx 当程序名
@@ -67,14 +74,23 @@ enum JVMBridge {
             "-XX:+MirrorMappedCodeCache",
             "-XX:InitialCodeCacheSize=2M",
             "-XX:ReservedCodeCacheSize=64M",
-            "-Djava.class.path=\(classpath)",
+            "-Djava.class.path=\(classpath):\(runtimeJars)",
             "-Djava.library.path=\(frameworks):\(libs)",
             "-Duser.home=\(home)",
             "-Duser.dir=\(home)",
             "-Djava.io.tmpdir=\(home)/tmp",
             "-Dorg.lwjgl.glfw.checkThread0=false",
             "-Dorg.lwjgl.system.allocator=system",
-            "-Djava.awt.headless=true",
+            // AWT 必须走 cacio（纯 Java toolkit）。用 headless=true 且没有 cacio 时，
+            // libjvm 会走原生 macOS 路径去创建 UIApplication / 注册 IOKit HID →
+            // 'There can only be one UIApplication instance.'（2026-12-06 实测）
+            "-Djava.awt.headless=false",
+            "-Dcacio.font.fontmanager=sun.awt.X11FontManager",
+            "-Dcacio.font.fontscaler=sun.font.FreetypeFontScaler",
+            "-Dcacio.managed.screensize=1280x720",
+            "-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel",
+            "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
+            "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment",
             "-Dfile.encoding=UTF-8",
             "-Dlog4j2.formatMsgNoLookups=true",
             "-XX:ErrorFile=\(home)/Documents/hs_err_%p.log",
