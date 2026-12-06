@@ -32,7 +32,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // 而去创建第二个 → 'There can only be one UIApplication instance.'（多线程同时崩）。
         // 延到 runloop 起来之后再跑（Amethyst 也是在 ViewController 里起 JVM 的）。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            JVMBridge.runProbeIfRequested()
+            // 最小模式下 JVM 不碰 UIKit，可以放后台跑，主线程继续跑 runloop，
+            // 否则 iOS 的 HID 事件投递不到主线程会 abort
+            DispatchQueue.global(qos: .userInitiated).async {
+                JVMBridge.runProbeIfRequested()
+            }
         }
         return true
     }

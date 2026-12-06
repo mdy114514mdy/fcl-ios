@@ -37,7 +37,8 @@ enum JVMBridge {
 
     /// 必须在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）
     static func launch(javaHome: URL, classpath: String, mainClass: String,
-                       startOnFirstThread: Bool = false) -> Result {
+                       startOnFirstThread: Bool = false,
+                       minimal: Bool = false) -> Result {
         let jli = javaHome.appendingPathComponent("lib/libjli.dylib")
         guard FileManager.default.fileExists(atPath: jli.path) else {
             return Result(code: -1, message: "找不到 libjli: \(jli.path)")
@@ -82,6 +83,25 @@ enum JVMBridge {
         if startOnFirstThread {
             args.append("-XstartOnFirstThread")
         }
+        if !minimal {
+            args.append(contentsOf: [
+                "-Dorg.lwjgl.glfw.checkThread0=false",
+                "-Dorg.lwjgl.system.allocator=system",
+                "-Djava.awt.headless=false",
+                "-Dcacio.font.fontmanager=sun.awt.X11FontManager",
+                "-Dcacio.font.fontscaler=sun.font.FreetypeFontScaler",
+                "-Dcacio.managed.screensize=1280x720",
+                "-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel",
+                "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
+                "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment",
+                "-Djava.system.class.loader=net.kdt.pojavlaunch.PojavClassLoader",
+                "-javaagent:\(libs)/patchjna_agent.jar="
+            ])
+        } else {
+            // 最小模式：完全不初始化 AWT / LWJGL / agent，纯算 fclcore 的类
+            args.append("-Djava.awt.headless=true")
+        }
+
         args.append(contentsOf: [
             "-Xmx2g",
             "-Xss2m",
@@ -97,18 +117,6 @@ enum JVMBridge {
             "-Duser.home=\(home)",
             "-Duser.dir=\(home)",
             "-Djava.io.tmpdir=\(home)/tmp",
-            "-Dorg.lwjgl.glfw.checkThread0=false",
-            "-Dorg.lwjgl.system.allocator=system",
-            // AWT 必须走 cacio（纯 Java toolkit）。用 headless=true 且没有 cacio 时，
-            // libjvm 会走原生 macOS 路径去创建 UIApplication / 注册 IOKit HID →
-            // 'There can only be one UIApplication instance.'（2026-12-06 实测）
-            "-Djava.awt.headless=false",
-            "-Dcacio.font.fontmanager=sun.awt.X11FontManager",
-            "-Dcacio.font.fontscaler=sun.font.FreetypeFontScaler",
-            "-Dcacio.managed.screensize=1280x720",
-            "-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel",
-            "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
-            "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment",
             "-Dfile.encoding=UTF-8",
             "-Dlog4j2.formatMsgNoLookups=true",
             "-XX:ErrorFile=\(home)/Documents/hs_err_%p.log",
@@ -224,7 +232,8 @@ enum JVMBridge {
         // 必须带 -XstartOnFirstThread：JVM 不知道主线程归属时，
         // 初始化阶段会在错误线程调 UIKit，抛 'Must be called from the main thread.'
         // 调用点本身在 FCLApp.init()（主线程），三个条件同时满足
+        // 最小模式：不碰图形栈，可在后台线程跑，主线程留给 runloop
         return launch(javaHome: javaHome, classpath: jar.path, mainClass: "FCLSmoke",
-                      startOnFirstThread: true)
+                      startOnFirstThread: false, minimal: true)
     }
 }
