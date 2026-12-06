@@ -57,11 +57,19 @@ enum JVMBridge {
         let frameworks = Bundle.main.bundleURL.appendingPathComponent("runtime/Frameworks").path
         let libs = Bundle.main.bundleURL.appendingPathComponent("runtime/libs").path
         // cacio 等依赖在 runtime/libs 下，必须一起进 classpath
+        // 三个目录都要进 classpath：
+        //   libs                 → gson / launcher(PojavClassLoader) / patchjna / arc_dns
+        //   libs_caciocavallo    → cacio-androidnw + cacio-shared（Java 8）
+        //   libs_caciocavallo17  → cacio-shared-1.18 + cacio-tta-1.18（Java 17）
         let runtimeJars: String = {
-            let files = (try? FileManager.default.contentsOfDirectory(atPath: libs)) ?? []
-            return files.filter { $0.hasSuffix(".jar") }
-                        .map { libs + "/" + $0 }
-                        .joined(separator: ":")
+            var jars: [String] = []
+            for sub in ["libs", "libs_caciocavallo", "libs_caciocavallo17"] {
+                let dir = Bundle.main.bundleURL
+                    .appendingPathComponent("runtime/" + sub).path
+                let files = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+                jars += files.filter { $0.hasSuffix(".jar") }.map { dir + "/" + $0 }
+            }
+            return jars.joined(separator: ":")
         }()
         let home = NSHomeDirectory()
 
@@ -83,6 +91,8 @@ enum JVMBridge {
             "-XX:InitialCodeCacheSize=2M",
             "-XX:ReservedCodeCacheSize=64M",
             "-Djava.class.path=\(classpath):\(runtimeJars)",
+            "-Djava.system.class.loader=net.kdt.pojavlaunch.PojavClassLoader",
+            "-javaagent:\(libs)/patchjna_agent.jar=",
             "-Djava.library.path=\(frameworks):\(libs)",
             "-Duser.home=\(home)",
             "-Duser.dir=\(home)",
