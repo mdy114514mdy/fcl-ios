@@ -35,6 +35,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             // 最小模式下 JVM 不碰 UIKit，可以放后台跑，主线程继续跑 runloop，
             // 否则 iOS 的 HID 事件投递不到主线程会 abort
             DispatchQueue.global(qos: .userInitiated).async {
+                // 起 JVM 前先把 IOKit 的 HID 注册 rebind 成 no-op，
+                // 否则 libjvm 初始化时会被 BackBoardServices 断言掉
+                _ = FCLPatchHIDRegistration()
                 JVMBridge.runProbeIfRequested()
             }
         }

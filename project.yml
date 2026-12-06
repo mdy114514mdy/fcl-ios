@@ -22,6 +22,7 @@ settings:
       - Security
     HEADER_SEARCH_PATHS:
       - $(SRCROOT)/Sources/Launch
+      - $(SRCROOT)/App/fishhook
 
 targets:
   FCL:
