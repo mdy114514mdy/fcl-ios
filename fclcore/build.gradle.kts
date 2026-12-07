@@ -91,3 +91,11 @@ tasks.register<JavaExec>("installSmoke") {
     mainClass.set("InstallSmoke")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// M1.6 启动命令验证：gradlew launchSmoke
+tasks.register<JavaExec>("launchSmoke") {
+    group = "verification"
+    description = "组装 1.20.1 的完整 java 命令行并自检占位符/主类/classpath"
+    mainClass.set("LaunchSmoke")
+    classpath = sourceSets["main"].runtimeClasspath
+}

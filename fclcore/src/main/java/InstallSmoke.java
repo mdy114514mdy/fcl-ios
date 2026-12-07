@@ -152,8 +152,8 @@ public final class InstallSmoke {
             if (lib.getDownload() == null || lib.getDownload().getUrl() == null) { skipped++; continue; }
             String url = lib.getDownload().getUrl();
             String sha1 = lib.getDownload().getSha1();
-            File dest = new File(root.toFile(),
-                    "libs/" + lib.getName().replace(':', '/') + ".jar");
+            // 必须用 repo.getLibraryFile —— classpath 构造依赖这个布局（否则 getClasspath 会漏掉全部库）
+            File dest = repo.getLibraryFile(version, lib);
             dest.getParentFile().mkdirs();
             com.tungsten.fclcore.task.FileDownloadTask.IntegrityCheck ic =
                     sha1 == null ? null
@@ -174,7 +174,27 @@ public final class InstallSmoke {
         System.out.printf("    耗时 %,d ms   文件 %d 个   合计 %,d 字节 (%.1f MB)%n",
                 cost2, after, bytes, bytes / 1048576.0);
 
-        System.out.println("[7] 结论");
+        System.out.println("[7] 下载 client.jar");
+        long st3 = System.currentTimeMillis();
+        try {
+            new com.tungsten.fclcore.download.game.GameDownloadTask(dm, GAME_VERSION, version).run();
+            File jar = repo.getVersionJar(version);
+            System.out.printf("    %s  %,d 字节  (%,d ms)%n",
+                    jar.getName(), jar.length(), System.currentTimeMillis() - st3);
+        } catch (Exception e) {
+            System.out.println("    !! 失败: " + e);
+        }
+
+        System.out.println("[8] 下载 assets 索引");
+        long st4 = System.currentTimeMillis();
+        try {
+            new com.tungsten.fclcore.download.game.GameAssetIndexDownloadTask(dm, version, true).run();
+            System.out.printf("    完成 (%,d ms)%n", System.currentTimeMillis() - st4);
+        } catch (Exception e) {
+            System.out.println("    !! 失败: " + e);
+        }
+
+        System.out.println("[9] 结论");
         System.out.println("    解析成功 / 下载 " + ok + " 成功 " + fail + " 失败");
         System.exit(fail == 0 ? 0 : 4);
     }
