@@ -99,3 +99,13 @@ tasks.register<JavaExec>("launchSmoke") {
     mainClass.set("LaunchSmoke")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// M4 引导入口：gradlew bootstrap -PbootstrapArgs="selfcheck E:/deepseek/_smoke ..."
+tasks.register<JavaExec>("bootstrap") {
+    group = "verification"
+    description = "跑 FCLBootstrap（iOS 侧将来用 JLI_Launch 调它，结果写 JSON）"
+    mainClass.set("FCLBootstrap")
+    classpath = sourceSets["main"].runtimeClasspath
+    args = (project.findProperty("bootstrapArgs") as String? ?: "selfcheck E:/deepseek/_smoke/fcl-selfcheck.json")
+            .split(" ").filter { it.isNotBlank() }
+}
