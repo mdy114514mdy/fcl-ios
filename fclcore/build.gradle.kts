@@ -83,3 +83,11 @@ tasks.register<Jar>("fatJar") {
     // 让 processResources 先跑，保证 assets 在里面
     dependsOn("classes")
 }
+
+// M1.5 安装链路验证：gradlew installSmoke
+tasks.register<JavaExec>("installSmoke") {
+    group = "verification"
+    description = "拉清单 → 下载 version json → 解析 Version → 真下载 library 并校验 SHA-1"
+    mainClass.set("InstallSmoke")
+    classpath = sourceSets["main"].runtimeClasspath
+}
