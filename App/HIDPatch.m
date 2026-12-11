@@ -33,6 +33,19 @@ static void logp(const char *fmt, ...) {
     fflush(stderr);
 }
 
+static void *(*orig_dlsym)(void *, const char *) = NULL;
+
+/// libjvm 是用 dlsym 去拿 HID 相关函数的（所以 rebind_symbols 对它无效）。
+/// 这里拦 dlsym：命中 HID 相关名字就返回 no-op，其余透传并打日志。
+static void *fcl_dlsym(void *handle, const char *symbol) {
+    if (symbol && (strstr(symbol, "HID") || strstr(symbol, "hid"))) {
+        fprintf(stderr, "[HIDPatch] dlsym(\"%s\") -> blocked\n", symbol);
+        fflush(stderr);
+        return (void *)fcl_noop_HID;
+    }
+    return orig_dlsym ? orig_dlsym(handle, symbol) : NULL;
+}
+
 /// 命中就吞掉：返回后调用方继续执行（状态可能不完整，但比 abort 好排查）
 static void fcl_exception_throw(id exception) {
     @autoreleasepool {
@@ -71,7 +84,7 @@ BOOL FCLPatchHIDRegistration(void) {
         logp("[HIDPatch] dlopen BackBoardServices failed: %s", dlerror());
     }
 
-    struct rebinding rbs[2];
+    struct rebinding rbs[3];
     int n = 0;
 
     rbs[n].name = "BKSHIDEventRegisterEventCallbackOnQueue";
@@ -84,10 +97,16 @@ BOOL FCLPatchHIDRegistration(void) {
     rbs[n].replaced = (void **)&orig_objc_exception_throw;
     n++;
 
+    rbs[n].name = "dlsym";
+    rbs[n].replacement = (void *)fcl_dlsym;
+    rbs[n].replaced = (void **)&orig_dlsym;
+    n++;
+
     int r = rebind_symbols(rbs, n);
-    logp("[HIDPatch] rebind ret=%d | BKSHID replaced=%s | objc_exception_throw replaced=%s",
+    logp("[HIDPatch] rebind ret=%d | BKSHID=%s | exception=%s | dlsym=%s",
          r,
          orig_BKSHID ? "yes" : "no",
-         orig_objc_exception_throw ? "yes" : "no");
+         orig_objc_exception_throw ? "yes" : "no",
+         orig_dlsym ? "yes" : "no");
     return r == 0;
 }
