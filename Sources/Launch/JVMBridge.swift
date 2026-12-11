@@ -49,6 +49,10 @@ enum JVMBridge {
             return Result(code: -2, message: "dlopen 失败: \(err)")
         }
         trace("step2 dlopen OK, dlsym JLI_Launch")
+        // libjvm 是 dlopen(libjli) 时被连带加载的，此刻才进符号表 —— 必须再 rebind 一次
+        trace("step1b libjli loaded, re-patching HID")
+        _ = FCLPatchHIDRegistration()
+
         guard let sym = dlsym(handle, "JLI_Launch") else {
             return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
         }
