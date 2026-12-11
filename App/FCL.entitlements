@@ -2,12 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- 侧载签名必须带这一条，否则 StikDebug attach 后也无法打开可执行页 -->
-	<key>com.apple.security.get-task-allow</key>
+	<!-- 键名必须是 get-task-allow（不带 com.apple.security. 前缀）。
+	     之前写成 com.apple.security.get-task-allow 是无效 key，系统直接忽略，
+	     等于所有包都没有这条 —— 会让 IOKit HID 这类受限 API 被拒。 -->
+	<key>get-task-allow</key>
 	<true/>
+
+	<!-- 沙盒容器标识（Amethyst 侧载版有，缺了会让部分私有服务访问失败） -->
+	<key>com.apple.private.security.container-required</key>
+	<string>com.fcl.ios</string>
+
+	<!-- 允许进程自己调整 jetsam 内存上限 -->
+	<key>com.apple.private.memorystatus</key>
+	<true/>
+
 	<!-- OpenJDK 需要 4GB 以上虚拟地址空间 -->
 	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
 	<true/>
+
 	<!-- 进游戏后内存占用会超过默认上限 -->
 	<key>com.apple.developer.kernel.increased-memory-limit</key>
 	<true/>
