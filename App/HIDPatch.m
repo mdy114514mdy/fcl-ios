@@ -20,8 +20,7 @@ static void (*orig_BKSHID)(id, id) = NULL;
 static void (*orig_objc_exception_throw)(id) = NULL;
 
 static void fcl_noop_HID(id queue, id block) {
-    fprintf(stderr, "[HIDPatch] BKSHIDEventRegisterEventCallbackOnQueue blocked
-");
+    fprintf(stderr, "[HIDPatch] BKSHIDEventRegisterEventCallbackOnQueue blocked\n");
     fflush(stderr);
 }
 
@@ -30,8 +29,7 @@ static void logp(const char *fmt, ...) {
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
-    fprintf(stderr, "
-");
+    fprintf(stderr, "\n");
     fflush(stderr);
 }
 
