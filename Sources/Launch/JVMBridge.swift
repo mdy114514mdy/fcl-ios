@@ -29,18 +29,27 @@ enum JVMBridge {
         UInt8, UInt8, UInt8, Int32                          // javaargs, cpwildcard, javaw, ergo
     ) -> Int32
 
-    /// 打印最近加载的 dyld image：确认 dlopen(libjli) 到底带进了什么
+    /// 打印与 JVM / HID 相关的 dyld image（1096 个全打没有意义）
     private static func dumpImages(_ tag: String) {
         let n = _dyld_image_count()
-        trace("dyld images after \(tag): \(n)")
-        let start = max(0, Int(n) - 10)
-        for i in start..<Int(n) {
-            if let c = _dyld_get_image_name(UInt32(i)) {
-                let full = String(cString: c)
-                let short = full.split(separator: "/").suffix(2).joined(separator: "/")
-                trace("  [\(i)] \(short)")
-            }
+        let keys = ["libjvm", "libjli", "libjava", "cacio", "BackBoard", "IOKit",
+                    "HID", "Accessib", "TextToSpeech", "GameController", "Braille",
+                    "OpenAL", "libjli", "Frameworks/"]
+        var hits = 0
+        var seen: Set<String> = []
+        for i in 0..<Int(n) {
+            guard let c = _dyld_get_image_name(UInt32(i)) else { continue }
+            let full = String(cString: c)
+            let lower = full.lowercased()
+            guard keys.contains(where: { lower.contains($0.lowercased()) }) else { continue }
+            let short = full.split(separator: "/").suffix(2).joined(separator: "/")
+            if seen.contains(short) { continue }
+            seen.insert(short)
+            trace("  img[\(i)] \(short)")
+            hits += 1
+            if hits >= 24 { trace("  ... (truncated)"); break }
         }
+        trace("dyld total=\(n), matched=\(hits) after \(tag)")
     }
 
     /// 逐步骤写日志（CrashCatcher 已关缓冲，写一行落一行）
@@ -67,6 +76,24 @@ enum JVMBridge {
         trace("step1b libjli loaded, re-patching HID")
         _ = FCLPatchHIDRegistration()
         dumpImages("dlopen(libjli)")
+
+        // libjvm 可能是 lazy 加载的：显式 dlopen 一次，保证它进符号表后再 rebind。
+        // （此前两次 rebind 都 replaced=no，很可能就是因为 libjvm 还没被加载）
+        let jvmPath = javaHome.appendingPathComponent("lib/server/libjvm.dylib").path
+        if FileManager.default.fileExists(atPath: jvmPath) {
+            if let h2 = dlopen(jvmPath, RTLD_NOW | RTLD_GLOBAL) {
+                _ = h2
+                trace("step1c dlopen(libjvm) OK")
+            } else {
+                let e = dlerror().map { String(cString: $0) } ?? "?"
+                trace("step1c dlopen(libjvm) FAILED: " + e)
+            }
+        } else {
+            trace("step1c libjvm not at " + jvmPath)
+        }
+        trace("step1d re-patching HID with libjvm loaded")
+        _ = FCLPatchHIDRegistration()
+        dumpImages("dlopen(libjvm)")
 
         guard let sym = dlsym(handle, "JLI_Launch") else {
             return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
