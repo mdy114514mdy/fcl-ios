@@ -191,6 +191,11 @@ enum JVMBridge {
         guard FileManager.default.fileExists(atPath: flag) else { return }
         try? FileManager.default.removeItem(atPath: flag)
 
+        // ★ 必须在任何 trace 之前装好：否则 step1/step2/step1b 会写进重定向前的 stdout，
+        //   日志里只剩 step3，看起来像"前半段没执行"（2026-12-11 就是这个坑）
+        let earlyLog = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
+        CrashCatcher.install(logPath: earlyLog)
+
         let flagName = "jvm-running.flag"
         let flagPath = (home as NSString).appendingPathComponent("Documents/" + flagName)
         CrashCatcher.markRunning(flagPath)
