@@ -29,6 +29,20 @@ enum JVMBridge {
         UInt8, UInt8, UInt8, Int32                          // javaargs, cpwildcard, javaw, ergo
     ) -> Int32
 
+    /// 打印最近加载的 dyld image：确认 dlopen(libjli) 到底带进了什么
+    private static func dumpImages(_ tag: String) {
+        let n = _dyld_image_count()
+        trace("dyld images after \(tag): \(n)")
+        let start = max(0, Int(n) - 10)
+        for i in start..<Int(n) {
+            if let c = _dyld_get_image_name(Int32(i)) {
+                let full = String(cString: c)
+                let short = full.split(separator: "/").suffix(2).joined(separator: "/")
+                trace("  [\(i)] \(short)")
+            }
+        }
+    }
+
     /// 逐步骤写日志（CrashCatcher 已关缓冲，写一行落一行）
     private static func trace(_ s: String) {
         fputs("[JVMBridge] " + s + "\n", stdout)
@@ -52,6 +66,7 @@ enum JVMBridge {
         // libjvm 是 dlopen(libjli) 时被连带加载的，此刻才进符号表 —— 必须再 rebind 一次
         trace("step1b libjli loaded, re-patching HID")
         _ = FCLPatchHIDRegistration()
+        dumpImages("dlopen(libjli)")
 
         guard let sym = dlsym(handle, "JLI_Launch") else {
             return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
