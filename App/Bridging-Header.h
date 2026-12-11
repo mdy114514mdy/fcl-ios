@@ -4,6 +4,7 @@
 //
 
 #import <Foundation/Foundation.h>
+#import <mach-o/dyld.h>   // _dyld_image_count / _dyld_get_image_name
 
 /// App/EntitlementProbe.m 提供：读自身 entitlements 里的 get-task-allow
 BOOL FCLHasGetTaskAllow(void);
