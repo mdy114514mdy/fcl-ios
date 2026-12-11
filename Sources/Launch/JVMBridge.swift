@@ -35,7 +35,7 @@ enum JVMBridge {
         trace("dyld images after \(tag): \(n)")
         let start = max(0, Int(n) - 10)
         for i in start..<Int(n) {
-            if let c = _dyld_get_image_name(Int32(i)) {
+            if let c = _dyld_get_image_name(UInt32(i)) {
                 let full = String(cString: c)
                 let short = full.split(separator: "/").suffix(2).joined(separator: "/")
                 trace("  [\(i)] \(short)")
