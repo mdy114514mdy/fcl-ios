@@ -33,6 +33,19 @@ static void logp(const char *fmt, ...) {
     fflush(stderr);
 }
 
+#import <pthread.h>
+
+static void (*orig_abort)(void) = NULL;
+
+/// 未捕获 ObjC 异常 -> std::terminate -> abort()。
+/// 这里不 abort，只把出问题的线程结束掉，让进程（和 JVM）继续跑。
+/// 风险：该线程的状态没清理；但比整个进程闪退好，且这是唯一能绕过 IOKit 断言的手段。
+static void fcl_abort(void) {
+    fprintf(stderr, "[HIDPatch] abort() intercepted -> pthread_exit(NULL)\n");
+    fflush(stderr);
+    pthread_exit(NULL);
+}
+
 static void *(*orig_dlsym)(void *, const char *) = NULL;
 
 /// libjvm 是用 dlsym 去拿 HID 相关函数的（所以 rebind_symbols 对它无效）。
@@ -84,7 +97,7 @@ BOOL FCLPatchHIDRegistration(void) {
         logp("[HIDPatch] dlopen BackBoardServices failed: %s", dlerror());
     }
 
-    struct rebinding rbs[3];
+    struct rebinding rbs[4];
     int n = 0;
 
     rbs[n].name = "BKSHIDEventRegisterEventCallbackOnQueue";
@@ -102,11 +115,17 @@ BOOL FCLPatchHIDRegistration(void) {
     rbs[n].replaced = (void **)&orig_dlsym;
     n++;
 
+    rbs[n].name = "abort";
+    rbs[n].replacement = (void *)fcl_abort;
+    rbs[n].replaced = (void **)&orig_abort;
+    n++;
+
     int r = rebind_symbols(rbs, n);
-    logp("[HIDPatch] rebind ret=%d | BKSHID=%s | exception=%s | dlsym=%s",
+    logp("[HIDPatch] rebind ret=%d | BKSHID=%s | exception=%s | dlsym=%s | abort=%s",
          r,
          orig_BKSHID ? "yes" : "no",
          orig_objc_exception_throw ? "yes" : "no",
-         orig_dlsym ? "yes" : "no");
+         orig_dlsym ? "yes" : "no",
+         orig_abort ? "yes" : "no");
     return r == 0;
 }
