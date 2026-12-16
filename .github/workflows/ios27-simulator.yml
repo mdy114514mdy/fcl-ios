@@ -5,6 +5,12 @@ name: ios27-simulator
 # 这里把 timeout-minutes 设为允许的最大值 360；job 完成后 runner 会立即回收。
 on:
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "macOS runner label (default xcode-27)"
+        required: false
+        default: "xcode-27"
+        type: string
 
 concurrency:
   group: ios27-simulator-${{ github.ref }}
@@ -13,7 +19,7 @@ concurrency:
 jobs:
   ios27-simulator:
     # 官方 actions/runner-images 目录中 Xcode 27 的 YAML 标签；默认 Xcode 27.1 带 iOS 27.x Simulator runtime。
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner_label || 'xcode-27' }}
     timeout-minutes: 360
 
     steps:
@@ -38,6 +44,10 @@ jobs:
             xcodebuild -version
             echo "--- xcode-select -p"
             xcode-select -p
+            echo "--- installed Xcode bundles"
+            ls -d /Applications/Xcode*.app 2>/dev/null || true
+            echo "--- runtime bundles on disk"
+            ls -d /Library/Developer/CoreSimulator/Profiles/Runtimes/* /Library/Developer/CoreSimulator/Volumes/* 2>/dev/null || true
             echo '```'
           } | tee runner-facts.txt
           echo "--- sdks"
