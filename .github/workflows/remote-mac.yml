@@ -21,6 +21,11 @@ concurrency:
   group: remote-mac-${{ github.ref }}
   cancel-in-progress: false
 
+# 仅用于把本次随机、临时的 upterm 连接串写到独立分支 remote-session 供 operator 读取。
+# 不写 main，不创建/修改 Release；作业结束后由 operator 删除该分支。
+permissions:
+  contents: write
+
 jobs:
   remote-mac:
     runs-on: ${{ inputs.runner_label || 'xcode-27' }}
@@ -65,11 +70,16 @@ jobs:
           if [ -z "$SSH_CMD" ]; then echo "upterm did not return ssh-command"; exit 1; fi
           echo "UPTERM_SSH_B64=$(printf '%s' "$SSH_CMD" | base64 | tr -d '\n')" >> "$GITHUB_ENV"
           echo "UPTERM_SSH=$SSH_CMD" >> "$GITHUB_ENV"
-          # 运行中的 job 日志尚未归档，operator 通过一次性 paste 读取本次随机 SSH 会话串。
-          # paste 只含本次临时 upterm 连接命令（作业结束即失效），不含任何 PAT/私钥。
-          PASTE_URL=$(curl -fsS --max-time 25 --data-urlencode "content=$SSH_CMD" https://paste.rs | tr -d '\r\n')
-          echo "UPTERM_PASTE=$PASTE_URL"
-          echo "UPTERM_PASTE=$PASTE_URL" >> "$GITHUB_ENV"
+          # 运行中的 job 日志尚未归档，operator 从独立分支 remote-session 读取本次随机连接串。
+          # 该文件只含临时 upterm 命令（作业结束即失效），访问还受 GitHub 用户 mdy114514mdy 的公钥限制。
+          printf '%s\n' "$SSH_CMD" > remote-session-ssh.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B remote-session
+          git add remote-session-ssh.txt
+          git commit -m "chore: publish ephemeral upterm session for run ${GITHUB_RUN_ID}"
+          git push --force origin HEAD:refs/heads/remote-session
+          echo "Published to branch remote-session: $SSH_CMD"
 
       - name: Keep the same runner alive and report heartbeat
         run: |
