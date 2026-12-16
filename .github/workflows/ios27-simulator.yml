@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, shlex
           runtimes = json.load(open('sim-runtimes.json', encoding='utf-8')).get('runtimes', [])
           available = [r for r in runtimes if r.get('isAvailable', True) and r.get('platform') == 'iOS']
           def ver(r):
@@ -97,15 +97,24 @@ jobs:
               dev = next((d for d in devs if d.get('name', '').startswith('iPhone')), None)
           if dev is None:
               raise SystemExit('NO_IPHONE_SIM_DEVICE_TYPE')
+          vals = {
+              'SIM_RUNTIME_ID': rt['identifier'],
+              'SIM_RUNTIME_NAME': str(rt.get('name')),
+              'SIM_RUNTIME_VERSION': str(rt.get('version')),
+              'SIM_DEVICE_TYPE_ID': dev['identifier'],
+              'SIM_DEVICE_NAME': dev['name'],
+          }
+          # GITHUB_ENV 只对后续 step 生效；同一 step 内用 source 的 export 文件。
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
-              f.write('SIM_RUNTIME_ID=' + rt['identifier'] + '\n')
-              f.write('SIM_RUNTIME_NAME=' + str(rt.get('name')) + '\n')
-              f.write('SIM_RUNTIME_VERSION=' + str(rt.get('version')) + '\n')
-              f.write('SIM_DEVICE_TYPE_ID=' + dev['identifier'] + '\n')
-              f.write('SIM_DEVICE_NAME=' + dev['name'] + '\n')
+              for k, v in vals.items():
+                  f.write(f'{k}={v}\n')
+          with open('sim-selection.env', 'w', encoding='utf-8') as f:
+              for k, v in vals.items():
+                  f.write(f'export {k}={shlex.quote(v)}\n')
           print('Selected runtime:', rt)
           print('Selected device type:', dev)
           PY
+          source sim-selection.env
           echo "runtime=$SIM_RUNTIME_NAME version=$SIM_RUNTIME_VERSION device=$SIM_DEVICE_NAME" | tee simulator-created.txt
           UDID=$(xcrun simctl create "FCL-iOS27-Simulator-Test" "$SIM_DEVICE_TYPE_ID" "$SIM_RUNTIME_ID")
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
