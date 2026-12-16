@@ -161,20 +161,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           ls -la "$APP" | tee simulator-app-contents.txt
-          xcrun simctl install "$SIM_UDID" "$APP"
-          xcrun simctl launch --terminate-running-process "$SIM_UDID" com.fcl.ios | tee simulator-launch.txt
-          sleep 6
-          xcrun simctl io "$SIM_UDID" screenshot simulator-app.png
-          xcrun simctl spawn "$SIM_UDID" launchctl list | grep -i 'com.fcl.ios' | tee simulator-process.txt || true
-          xcrun simctl spawn "$SIM_UDID" log show --last 30s --style compact --predicate 'process == "FCL"' > simulator-log.txt || true
-          echo "--- app log tail"
-          tail -40 simulator-log.txt || true
+          # 全部子进程有界超时；捕获 --console-pty、Documents/boot-trace.log 与 .ips。
+          # 不要在 runner 上无界调用 log show：它的后代进程可能让远程 shell 永远等管道 EOF。
+          python3 -u Scripts/sim_auto_probe.py | tee simulator-probe.log
           {
             echo "### Simulator app smoke"
             echo '```text'
-            cat simulator-launch.txt
+            tail -80 simulator-probe.log
             echo '```'
-            cat simulator-process.txt 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传截图与日志
@@ -199,4 +193,6 @@ jobs:
             simulator-process.txt
             simulator-log.txt
             sim-build.log
+            console-pty.txt
+            simulator-probe.log
           if-no-files-found: warn

@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""手动 ios27-simulator workflow 的启动取证脚本（不是产品代码）。
+
+前置：前一步已导出 SIM_UDID，模拟器已 boot，FCL.app 已编到 build/SimDerivedData。
+只做有界子进程调用，避免 simctl/日志服务偶发卡住整个 job。
+"""
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+UDID = os.environ.get("SIM_UDID", "").strip()
+APP = os.path.join(ROOT, "build/SimDerivedData/Build/Products/Release-iphonesimulator/FCL.app")
+if not UDID:
+    sys.exit("SIM_UDID is empty")
+
+
+def run(label, args, timeout=30, show=True, tail=5000):
+    print(f"\n### {label} :: {' '.join(args)}", flush=True)
+    t0 = time.time()
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        print(f"{label}: rc={p.returncode} elapsed={time.time()-t0:.1f}s", flush=True)
+        if show and p.stdout.strip():
+            print("stdout:\n" + p.stdout[-tail:], flush=True)
+        if show and p.stderr.strip():
+            print("stderr:\n" + p.stderr[-tail:], flush=True)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        print(f"{label}: TIMEOUT after {time.time()-t0:.1f}s", flush=True)
+        return 124, "", "TIMEOUT"
+
+
+print("SIM_APP_PROBE_START", time.strftime("%FT%TZ", time.gmtime()), "UDID", UDID, "APP_EXISTS", os.path.exists(APP), flush=True)
+if not os.path.exists(APP):
+    sys.exit("FCL.app missing")
+
+run("bootstatus", ["xcrun", "simctl", "bootstatus", UDID, "-b"], 60, True, 800)
+run("plutil", ["plutil", "-lint", os.path.join(APP, "Info.plist")], 15)
+rc, _, _ = run("install", ["xcrun", "simctl", "install", UDID, APP], 120)
+if rc != 0:
+    sys.exit(1)
+time.sleep(3)
+
+# 用文件接 console 输出，避免 xcrun 的辅助进程继承管道导致 communicate 永不返回。
+out_path = os.path.join(ROOT, "console-pty.txt")
+env = os.environ.copy()
+env["SIMCTL_CHILD_NSUnbufferedIO"] = "YES"
+t0 = time.time()
+with open(out_path, "wb") as fh:
+    proc = subprocess.Popen(
+        ["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", UDID, "com.fcl.ios"],
+        stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        start_new_session=True, env=env,
+    )
+    timed_out = False
+    while proc.poll() is None and time.time() - t0 < 30:
+        time.sleep(1)
+        if int(time.time() - t0) % 5 == 0:
+            pgrep = subprocess.run(["pgrep", "-fl", "FCL.app/FCL"], capture_output=True, text=True).stdout.strip()
+            print(f"t+{time.time()-t0:.1f}s console_poll={proc.poll()} pgrep={pgrep[:300]}", flush=True)
+    if proc.poll() is None:
+        timed_out = True
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+print(f"console_pty finished={not timed_out} rc={proc.returncode} elapsed={time.time()-t0:.1f}s", flush=True)
+try:
+    print("CONSOLE_PTY_OUTPUT_BEGIN\n" + open(out_path, encoding="utf-8", errors="replace").read()[-20000:] + "\nCONSOLE_PTY_OUTPUT_END", flush=True)
+except OSError as exc:
+    print("read console output failed:", exc, flush=True)
+run("pgrep-after", ["pgrep", "-fl", "FCL.app/FCL"], 15)
+
+# 容器可能由 launchd 创建；App 哪怕只跑到 didFinish 第一行也会留下 boot-trace.log。
+rc, out, _ = run("app-container", ["xcrun", "simctl", "get_app_container", UDID, "com.fcl.ios", "data"], 20)
+data = next((line.strip() for line in out.splitlines() if line.strip().startswith("/")), "")
+print("APP_DATA", data, flush=True)
+if data:
+    docs = os.path.join(data, "Documents")
+    print("DOCUMENTS_EXISTS", os.path.isdir(docs), flush=True)
+    if os.path.isdir(docs):
+        for fn in ["boot-trace.log", "jvm-probe-result.txt", "jvm-smoke.log", "jvm-running.flag"]:
+            fp = os.path.join(docs, fn)
+            print(f"\n### FILE {fn} exists={os.path.exists(fp)}", flush=True)
+            if os.path.exists(fp):
+                print(open(fp, encoding="utf-8", errors="replace").read()[-12000:], flush=True)
+    # 留一份 marker，方便直接再启一次确认 JVM 探针是否被触发。
+    os.makedirs(docs, exist_ok=True)
+    if not os.path.exists(os.path.join(docs, ".run-jvm-probe")):
+        open(os.path.join(docs, ".run-jvm-probe"), "w").write("1")
+
+print("\n=== recent DiagnosticReports / simulated crash files ===", flush=True)
+for root in [os.path.expanduser("~/Library/Logs/DiagnosticReports"), os.path.expanduser(f"~/Library/Developer/CoreSimulator/Devices/{UDID}/data/Library/Logs")]:
+    if not os.path.isdir(root):
+        continue
+    for dirpath, _, files in os.walk(root):
+        for fn in files:
+            fp = os.path.join(dirpath, fn)
+            try:
+                if os.path.getmtime(fp) >= t0 - 600 and os.path.getsize(fp) > 0:
+                    print("FILE", os.path.getsize(fp), fp, flush=True)
+                    if fn.endswith((".ips", ".crash")) and ("FCL" in fp or "FCL" in fn):
+                        print(open(fp, encoding="utf-8", errors="replace").read()[:16000], flush=True)
+            except OSError:
+                pass
+print("SIM_APP_PROBE_DONE", flush=True)
