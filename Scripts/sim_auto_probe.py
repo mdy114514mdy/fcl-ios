@@ -104,6 +104,20 @@ if data:
     os.makedirs(docs, exist_ok=True)
     if not os.path.exists(os.path.join(docs, ".run-jvm-probe")):
         open(os.path.join(docs, ".run-jvm-probe"), "w").write("1")
+    trace_path = os.path.join(docs, "boot-trace.log")
+    trace_text = open(trace_path, encoding="utf-8", errors="replace").read() if os.path.exists(trace_path) else ""
+    if "SceneDelegate window made key and visible" in trace_text:
+        print("\n=== 场景窗口已建立，重启并触发内置 JVM 探针 ===", flush=True)
+        run("terminate-for-probe", ["xcrun", "simctl", "terminate", UDID, "com.fcl.ios"], 20)
+        time.sleep(1)
+        run("relaunch-for-probe", ["xcrun", "simctl", "launch", UDID, "com.fcl.ios"], 25)
+        time.sleep(10)
+        run("pgrep-after-marker", ["pgrep", "-fl", "FCL.app/FCL"], 15)
+        for fn in ["boot-trace.log", "jvm-probe-result.txt", "jvm-smoke.log", "jvm-running.flag"]:
+            fp = os.path.join(docs, fn)
+            print(f"\n### AFTER MARKER {fn} exists={os.path.exists(fp)}", flush=True)
+            if os.path.exists(fp):
+                print(open(fp, encoding="utf-8", errors="replace").read()[-12000:], flush=True)
 
 print("\n=== recent DiagnosticReports / simulated crash files ===", flush=True)
 for root in [os.path.expanduser("~/Library/Logs/DiagnosticReports"), os.path.expanduser(f"~/Library/Developer/CoreSimulator/Devices/{UDID}/data/Library/Logs")]:

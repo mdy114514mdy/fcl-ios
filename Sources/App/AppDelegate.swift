@@ -15,8 +15,6 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
 
-    var window: UIWindow?
-
     /// 启动取证：写到 Documents/boot-trace.log，同时打到 stderr（simctl --console-pty 可见）。
     /// 只在宿主/模拟器无法进入下一步时用于定位，不参与 JVM 启动逻辑。
     static func bootTrace(_ message: String) {
@@ -39,30 +37,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
 
         AppDelegate.bootTrace("didFinishLaunching enter pid=\(getpid()) bundle=\(Bundle.main.bundleIdentifier ?? "nil")")
-        let root = RootView()
-            .preferredColorScheme(.light)
-        AppDelegate.bootTrace("RootView created")
-
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = UIHostingController(rootView: root)
-        window?.makeKeyAndVisible()
-        AppDelegate.bootTrace("window made key and visible")
-
-        // 关键：不能在 didFinishLaunching 里同步跑 JVM。
-        // 此时 UIApplication 还在初始化，libjvm 的补丁会以为"没有 UIApplication"
-        // 而去创建第二个 → 'There can only be one UIApplication instance.'（多线程同时崩）。
-        // 延到 runloop 起来之后再跑（Amethyst 也是在 ViewController 里起 JVM 的）。
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                // 干净基线：不再安装 HID / dlsym / objc_exception / abort hook。
-                // 最小探针以 headless 模式运行，不碰图形栈，主线程继续跑 runloop。
-                // 只有 Documents/.run-jvm-probe 存在时才会真正进入 JVM。
-                DispatchQueue.global(qos: .userInitiated).async {
-                    AppDelegate.bootTrace("probe queue enter")
-                    JVMBridge.runProbeIfRequested()
-                    AppDelegate.bootTrace("probe queue exit")
-                }
-            }
+        // iOS 13+ 场景生命周期：窗口由 SceneDelegate 创建；这里只负责应用级回调。
         AppDelegate.bootTrace("didFinishLaunching return true")
         return true
+    }
+
+    /// 窗口可见后延迟 1 秒，再把可选的 JVM 探针派到后台队列。
+    /// 不能同步起 JVM：完整 JVM 与 UIKit/SwiftUI 生命周期冲突；当前只是 headless 探针。
+    static func scheduleProbeIfNeeded(after delay: TimeInterval = 1.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            // 只有 Documents/.run-jvm-probe 存在时才会真正进入 JVM。
+            DispatchQueue.global(qos: .userInitiated).async {
+                AppDelegate.bootTrace("probe queue enter")
+                JVMBridge.runProbeIfRequested()
+                AppDelegate.bootTrace("probe queue exit")
+            }
+        }
     }
 }
