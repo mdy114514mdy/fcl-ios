@@ -195,4 +195,5 @@ jobs:
             sim-build.log
             console-pty.txt
             simulator-probe.log
+            sim-device-system.log
           if-no-files-found: warn

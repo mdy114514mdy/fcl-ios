@@ -6,6 +6,8 @@
 
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
+#include <TargetConditionals.h>
+#include <stdio.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -54,3 +56,28 @@ BOOL FCLHasGetTaskAllow(void) {
     // SecTaskRef 是 CF 对象；这里的生命周期跟随进程，不释放也不会有问题。
     return allowed;
 }
+
+#if TARGET_OS_SIMULATOR
+/// Simulator-only pre-main trace: tells us whether dyld reached Objective-C
+/// constructors. It writes to the simulator app container's Documents/boot-trace.log
+/// (and stderr for `simctl launch --console-pty`). No effect on device builds.
+__attribute__((constructor))
+static void FCLSimulatorPreMainTrace(void) {
+    @autoreleasepool {
+        NSString *line = [NSString stringWithFormat:@"[FCLPreMain] constructor pid=%d\n", getpid()];
+        fputs(line.UTF8String, stderr);
+        fflush(stderr);
+        NSString *docs = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:docs withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *path = [docs stringByAppendingPathComponent:@"boot-trace.log"];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (fh == nil) {
+            [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+            fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        }
+        [fh seekToEndOfFile];
+        [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+        [fh closeFile];
+    }
+}
+#endif

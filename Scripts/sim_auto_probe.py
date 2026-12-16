@@ -41,10 +41,17 @@ if not os.path.exists(APP):
 
 run("bootstatus", ["xcrun", "simctl", "bootstatus", UDID, "-b"], 60, True, 800)
 run("plutil", ["plutil", "-lint", os.path.join(APP, "Info.plist")], 15)
+run("codesign-verify", ["codesign", "--verify", "--deep", "--strict", "--verbose=2", APP], 20)
 rc, _, _ = run("install", ["xcrun", "simctl", "install", UDID, APP], 120)
 if rc != 0:
     sys.exit(1)
 time.sleep(3)
+
+# 对照实验：先启动系统自带 Settings。若它也无法保持运行，问题在模拟器/VM 而非 FCL。
+run("control-launch-settings", ["xcrun", "simctl", "launch", UDID, "com.apple.Preferences"], 25)
+time.sleep(5)
+run("control-pgrep-settings", ["pgrep", "-fl", "Preferences.app/Preferences"], 15)
+run("control-terminate-settings", ["xcrun", "simctl", "terminate", UDID, "com.apple.Preferences"], 15)
 
 # 用文件接 console 输出，避免 xcrun 的辅助进程继承管道导致 communicate 永不返回。
 out_path = os.path.join(ROOT, "console-pty.txt")
@@ -110,6 +117,25 @@ for root in [os.path.expanduser("~/Library/Logs/DiagnosticReports"), os.path.exp
                     print("FILE", os.path.getsize(fp), fp, flush=True)
                     if fn.endswith((".ips", ".crash")) and ("FCL" in fp or "FCL" in fn):
                         print(open(fp, encoding="utf-8", errors="replace").read()[:16000], flush=True)
+            except OSError:
+                pass
+device_log = os.path.expanduser(f"~/Library/Developer/CoreSimulator/Devices/{UDID}/data/Library/Logs/system.log")
+if os.path.exists(device_log):
+    text = open(device_log, encoding="utf-8", errors="replace").read()
+    print("\n=== simulator data/Library/Logs/system.log ===\n" + text[-16000:], flush=True)
+    try:
+        open(os.path.join(ROOT, "sim-device-system.log"), "w", encoding="utf-8").write(text)
+    except OSError:
+        pass
+root_reports = "/Library/Logs/DiagnosticReports"
+if os.path.isdir(root_reports):
+    for dirpath, _, files in os.walk(root_reports):
+        for fn in files:
+            fp = os.path.join(dirpath, fn)
+            try:
+                if os.path.getmtime(fp) >= t0 - 600 and ("FCL" in fn or "fcl" in fn.lower()):
+                    print("ROOT_REPORT", fp, flush=True)
+                    print(open(fp, encoding="utf-8", errors="replace").read()[:16000], flush=True)
             except OSError:
                 pass
 print("SIM_APP_PROBE_DONE", flush=True)
