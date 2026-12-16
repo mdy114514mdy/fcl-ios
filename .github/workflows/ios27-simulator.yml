@@ -76,7 +76,11 @@ jobs:
           available = [r for r in runtimes if r.get('isAvailable', True) and r.get('platform') == 'iOS']
           def ver(r):
               return tuple(int(x) for x in re.findall(r'\d+', str(r.get('version', '0')))[:3])
-          ios27 = [r for r in available if str(r.get('version', '')).startswith('27.')]
+          # 只取标准 runtime（如 iOS-27-2）；排除只支持 iPhone Duo 的特化 runtime
+          # （iOS-27-2-iPhone19-4），否则 simctl create 会报设备类型不兼容。
+          ios27 = [r for r in available
+                   if str(r.get('version', '')).startswith('27.')
+                   and re.search(r'SimRuntime\.iOS-27-\d+$', str(r.get('identifier', '')))]
           print('Available iOS runtimes:', [(r.get('name'), r.get('version'), r.get('identifier')) for r in available])
           if not ios27:
               raise SystemExit('NO_IOS_27_RUNTIME: this runner image does not provide an iOS 27 simulator runtime')
@@ -174,6 +178,7 @@ jobs:
             xcode-sdks.txt
             sim-runtimes.txt
             sim-runtimes.json
+            sim-devicetypes.json
             simulator-created.txt
             simulator-boot.txt
             simulator-list.txt
