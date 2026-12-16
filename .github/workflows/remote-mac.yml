@@ -65,6 +65,11 @@ jobs:
           if [ -z "$SSH_CMD" ]; then echo "upterm did not return ssh-command"; exit 1; fi
           echo "UPTERM_SSH_B64=$(printf '%s' "$SSH_CMD" | base64 | tr -d '\n')" >> "$GITHUB_ENV"
           echo "UPTERM_SSH=$SSH_CMD" >> "$GITHUB_ENV"
+          # 运行中的 job 日志尚未归档，operator 通过一次性 paste 读取本次随机 SSH 会话串。
+          # paste 只含本次临时 upterm 连接命令（作业结束即失效），不含任何 PAT/私钥。
+          PASTE_URL=$(curl -fsS --max-time 25 --data-urlencode "content=$SSH_CMD" https://paste.rs | tr -d '\r\n')
+          echo "UPTERM_PASTE=$PASTE_URL"
+          echo "UPTERM_PASTE=$PASTE_URL" >> "$GITHUB_ENV"
 
       - name: Keep the same runner alive and report heartbeat
         run: |
