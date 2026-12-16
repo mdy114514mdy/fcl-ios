@@ -1,7 +1,7 @@
 name: remote-mac
 
-# 手动开启一台可持续约 4 小时的 GitHub-hosted macOS runner，通过 tmate 的
-# 出站反向 SSH 会话远程操作同一台机器：编译、建 iOS 27 Simulator、反复调试都在这里完成。
+# 手动开启一台可持续约 4 小时的 GitHub-hosted macOS runner，通过 upterm 的
+# 出站 SSH 会话远程操作同一台机器：编译、建 iOS 27 Simulator、反复调试都在这里完成。
 # 不创建/修改任何 Release。GitHub-hosted 单 job 硬上限是 6 小时，4 小时在此范围内。
 on:
   workflow_dispatch:
@@ -46,33 +46,25 @@ jobs:
           if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
           xcodegen --version | tee -a remote-runner-facts.txt
 
-      - name: Start persistent tmate SSH session
-        uses: mxschmitt/action-tmate@v3
+      - name: Start persistent upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
-          limit-access-to-actor: false
+          limit-access-to-users: mdy114514mdy
+          full-access: true
+          allow-exec: true
+          allow-forwarding: loopback
+          upterm-version: v0.41.1
 
-      - name: Publish tmate connection string for operator
+      - name: Publish upterm connection string for operator
         run: |
           set -uo pipefail
-          SOCK=""
-          for candidate in /tmp/tmate.sock /private/tmp/tmate.sock /Users/runner/tmate.sock; do
-            if [ -S "$candidate" ]; then SOCK="$candidate"; break; fi
-          done
-          echo "tmate socket: ${SOCK:-not-found}"
-          ls -la /tmp/*.sock /private/tmp/*.sock 2>/dev/null || true
-          if [ -z "$SOCK" ]; then
-            SOCK=$(find /tmp /private/tmp /Users/runner -maxdepth 3 -type s -name 'tmate*.sock' 2>/dev/null | head -1)
-          fi
-          if [ -z "$SOCK" ]; then echo "tmate sock not found"; ps aux | grep -i tmate || true; exit 1; fi
-          tmate -S "$SOCK" wait tmate-ready || true
-          tmate -S "$SOCK" display -p '#{tmate_ssh}' > tmate-ssh.txt
-          tmate -S "$SOCK" display -p '#{tmate_ssh_ro}' > tmate-ssh-ro.txt || true
-          tmate -S "$SOCK" display -p '#{tmate_web}' > tmate-web.txt || true
-          echo "SOCKET=$SOCK" >> "$GITHUB_ENV"
-          echo "TMATE_SSH=$(cat tmate-ssh.txt)"
-          echo "TMATE_SSH_B64=$(base64 < tmate-ssh.txt | tr -d '\n')" >> "$GITHUB_ENV"
-          echo "TMATE_WEB=$(cat tmate-web.txt 2>/dev/null || true)"
+          SSH_CMD='${{ steps.upterm.outputs.ssh-command }}'
+          echo "UPTERM_SSH=$SSH_CMD"
+          if [ -z "$SSH_CMD" ]; then echo "upterm did not return ssh-command"; exit 1; fi
+          echo "UPTERM_SSH_B64=$(printf '%s' "$SSH_CMD" | base64 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "UPTERM_SSH=$SSH_CMD" >> "$GITHUB_ENV"
 
       - name: Keep the same runner alive and report heartbeat
         run: |
