@@ -58,7 +58,10 @@ enum JVMBridge {
         fflush(stdout)
     }
 
-    /// 必须在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）
+    /// 干净基线：与上游 Amethyst 一样只 dlopen(libjli, RTLD_GLOBAL) 后调用
+    /// JLI_Launch；不装任何 HID/dlsym/objc_exception/abort hook。
+    /// 完整图形模式才需要在主线程调用（GLFW 补丁要在 thread 0 建 UIKit 视图）；
+    /// minimal 探针是 headless，由 AppDelegate 派到后台队列执行。
     static func launch(javaHome: URL, classpath: String, mainClass: String,
                        startOnFirstThread: Bool = false,
                        minimal: Bool = false) -> Result {
@@ -72,28 +75,7 @@ enum JVMBridge {
             return Result(code: -2, message: "dlopen 失败: \(err)")
         }
         trace("step2 dlopen OK, dlsym JLI_Launch")
-        // libjvm 是 dlopen(libjli) 时被连带加载的，此刻才进符号表 —— 必须再 rebind 一次
-        trace("step1b libjli loaded, re-patching HID")
-        _ = FCLPatchHIDRegistration()
         dumpImages("dlopen(libjli)")
-
-        // libjvm 可能是 lazy 加载的：显式 dlopen 一次，保证它进符号表后再 rebind。
-        // （此前两次 rebind 都 replaced=no，很可能就是因为 libjvm 还没被加载）
-        let jvmPath = javaHome.appendingPathComponent("lib/server/libjvm.dylib").path
-        if FileManager.default.fileExists(atPath: jvmPath) {
-            if let h2 = dlopen(jvmPath, RTLD_NOW | RTLD_GLOBAL) {
-                _ = h2
-                trace("step1c dlopen(libjvm) OK")
-            } else {
-                let e = dlerror().map { String(cString: $0) } ?? "?"
-                trace("step1c dlopen(libjvm) FAILED: " + e)
-            }
-        } else {
-            trace("step1c libjvm not at " + jvmPath)
-        }
-        trace("step1d re-patching HID with libjvm loaded")
-        _ = FCLPatchHIDRegistration()
-        dumpImages("dlopen(libjvm)")
 
         guard let sym = dlsym(handle, "JLI_Launch") else {
             return Result(code: -3, message: "libjli 里没有 JLI_Launch 符号")
@@ -101,35 +83,33 @@ enum JVMBridge {
         let fn = unsafeBitCast(sym, to: JLILaunch.self)
 
         let version = readJavaVersion(javaHome: javaHome) ?? "17"
-        let frameworks = Bundle.main.bundleURL.appendingPathComponent("runtime/Frameworks").path
-        let libs = Bundle.main.bundleURL.appendingPathComponent("runtime/libs").path
-        // cacio 等依赖在 runtime/libs 下，必须一起进 classpath
-        // 三个目录都要进 classpath：
-        //   libs                 → gson / launcher(PojavClassLoader) / patchjna / arc_dns
-        //   libs_caciocavallo    → cacio-androidnw + cacio-shared（Java 8）
-        //   libs_caciocavallo17  → cacio-shared-1.18 + cacio-tta-1.18（Java 17）
-        let runtimeJars: String = {
-            var jars: [String] = []
-            for sub in ["libs", "libs_caciocavallo", "libs_caciocavallo17"] {
-                let dir = Bundle.main.bundleURL
-                    .appendingPathComponent("runtime/" + sub).path
-                let files = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-                jars += files.filter { $0.hasSuffix(".jar") }.map { dir + "/" + $0 }
-            }
-            return jars.joined(separator: ":")
-        }()
+        let runtimeRoot = Bundle.main.bundleURL.appendingPathComponent("runtime")
+        let frameworks = runtimeRoot.appendingPathComponent("Frameworks").path
+        let libs = runtimeRoot.appendingPathComponent("libs").path
         let home = NSHomeDirectory()
+        let isJava8 = FileManager.default.fileExists(
+            atPath: javaHome.appendingPathComponent("lib/jli/libjli.dylib").path)
+
+        func jarList(in directory: URL) -> [String] {
+            let dir = directory.path
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            return files.filter { $0.hasSuffix(".jar") }.sorted().map { dir + "/" + $0 }
+        }
 
         // argv[0] 必须是 <javaHome>/bin/java，否则 JLI_Launch 会把第一个 -Xmx 当程序名
         var args: [String] = [
             javaHome.appendingPathComponent("bin/java").path
         ]
-        // 只有真正启动游戏（GLFW 要在 thread 0 建 UIKit 视图）才需要这个；
-        // 纯 Java 探针加它反而会要求 JVM 占住主线程，撞 SwiftUI 的 AppGraph 断言
         if startOnFirstThread {
             args.append("-XstartOnFirstThread")
         }
-        if !minimal {
+
+        if minimal {
+            // 纯 JVM 基线：不加载 PojavClassLoader、patchjna agent、LWJGL、AWT/Cacio。
+            // 只验证 iOS 上的定制 JDK 能否启动并执行 fclcore 的 FCLSmoke。
+            args.append("-Djava.awt.headless=true")
+        } else {
+            // 完整图形模式：对齐 Amethyst JavaLauncher.m 的 cacio17/Java8 两套参数。
             args.append(contentsOf: [
                 "-Dorg.lwjgl.glfw.checkThread0=false",
                 "-Dorg.lwjgl.system.allocator=system",
@@ -137,48 +117,99 @@ enum JVMBridge {
                 "-Dcacio.font.fontmanager=sun.awt.X11FontManager",
                 "-Dcacio.font.fontscaler=sun.font.FreetypeFontScaler",
                 "-Dcacio.managed.screensize=1280x720",
-                "-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel",
-                "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
-                "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment",
-                "-Djava.system.class.loader=net.kdt.pojavlaunch.PojavClassLoader",
-                "-javaagent:\(libs)/patchjna_agent.jar="
+                "-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel"
             ])
-        } else {
-            // 最小模式：完全不初始化 AWT / LWJGL / agent，纯算 fclcore 的类
-            args.append("-Djava.awt.headless=true")
+            if isJava8 {
+                args.append(contentsOf: [
+                    "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
+                    "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment"
+                ])
+                let cacioJars = jarList(in: runtimeRoot.appendingPathComponent("libs_caciocavallo"))
+                if !cacioJars.isEmpty {
+                    args.append("-Xbootclasspath/p=" + cacioJars.joined(separator: ":"))
+                }
+            } else {
+                args.append(contentsOf: [
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "-Dawt.toolkit=com.github.caciocavallosilano.cacio.ctc.CTCToolkit",
+                    "-Djava.awt.graphicsenv=com.github.caciocavallosilano.cacio.ctc.CTCGraphicsEnvironment",
+                    "--add-exports=java.desktop/java.awt=ALL-UNNAMED",
+                    "--add-exports=java.desktop/java.awt.peer=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.awt.image=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
+                    "--add-exports=java.desktop/java.awt.dnd.peer=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.awt.event=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.awt.datatransfer=ALL-UNNAMED",
+                    "--add-exports=java.desktop/sun.font=ALL-UNNAMED",
+                    "--add-exports=java.base/sun.security.action=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
+                    "--add-opens=java.desktop/sun.font=ALL-UNNAMED",
+                    "--add-opens=java.desktop/sun.java2d=ALL-UNNAMED",
+                    "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED"
+                ])
+                let cacioJars = jarList(in: runtimeRoot.appendingPathComponent("libs_caciocavallo17"))
+                if !cacioJars.isEmpty {
+                    args.append("-Xbootclasspath/a=" + cacioJars.joined(separator: ":"))
+                }
+            }
         }
 
         args.append(contentsOf: [
-            "-Xmx2g",
-            "-Xss2m",
+            "-Xms128M",
+            "-Xmx2048M",
             "-XX:+UnlockExperimentalVMOptions",
             "-XX:+DisablePrimordialThreadGuardPages",
-            "-XX:+MirrorMappedCodeCache",
             "-XX:InitialCodeCacheSize=2M",
-            "-XX:ReservedCodeCacheSize=64M",
-            "-Djava.class.path=\(classpath):\(runtimeJars)",
-            "-Djava.system.class.loader=net.kdt.pojavlaunch.PojavClassLoader",
-            "-javaagent:\(libs)/patchjna_agent.jar=",
-            "-Djava.library.path=\(frameworks):\(libs)",
+            "-XX:ReservedCodeCacheSize=64M"
+        ])
+        // 与上游一致：只有 iOS 26+ 才启用镜像映射代码缓存。
+        if #available(iOS 26.0, *) {
+            args.append("-XX:+MirrorMappedCodeCache")
+        }
+        args.append("-Dlog4j2.formatMsgNoLookups=true")
+
+        if minimal {
+            args.append("-Djava.class.path=\(classpath)")
+        } else {
+            // 完整模式才加载 Pojav 运行时依赖：
+            // libs → gson / PojavClassLoader / patchjna；两个 cacio 目录 → Caciocavallo。
+            var allJars = jarList(in: runtimeRoot.appendingPathComponent("libs"))
+            allJars += jarList(in: runtimeRoot.appendingPathComponent("libs_caciocavallo"))
+            allJars += jarList(in: runtimeRoot.appendingPathComponent("libs_caciocavallo17"))
+            args.append(contentsOf: [
+                "-Djava.class.path=\(classpath):\(allJars.joined(separator: ":"))",
+                "-Djava.system.class.loader=net.kdt.pojavlaunch.PojavClassLoader",
+                "-javaagent:\(libs)/patchjna_agent.jar=",
+                "-Djava.library.path=\(frameworks):\(libs)"
+            ])
+        }
+
+        args.append(contentsOf: [
             "-Duser.home=\(home)",
             "-Duser.dir=\(home)",
             "-Djava.io.tmpdir=\(home)/tmp",
             "-Dfile.encoding=UTF-8",
-            "-Dlog4j2.formatMsgNoLookups=true",
             "-XX:ErrorFile=\(home)/Documents/hs_err_%p.log",
             mainClass
         ])
-        // 关键：先装崩溃取证（freopen + 关缓冲 + 信号），再起 JVM。
-        // 上一版只 freopen 不关缓冲，崩溃时日志是 0 字节。
+        // 只做追加式、无缓冲的 stdout/stderr 重定向；不接管任何崩溃信号。
         let logPath = (home as NSString).appendingPathComponent("Documents/jvm-smoke.log")
         CrashCatcher.install(logPath: logPath)
+        try? FileManager.default.createDirectory(atPath: home + "/tmp", withIntermediateDirectories: true)
 
-        // 环境变量
+        // 环境变量：默认值与 Amethyst init_loadDefaultEnv 对齐。
+        setenv("LD_LIBRARY_PATH", "", 1)
         setenv("HACK_IGNORE_START_ON_FIRST_THREAD", "1", 1)
         setenv("LIBGL_NOINTOVLHACK", "1", 1)
         setenv("LIBGL_NORMALIZE", "1", 1)
         setenv("MESA_GL_VERSION_OVERRIDE", "4.1", 1)
         setenv("JAVA_HOME", javaHome.path, 1)
+        setenv("INTERNAL_JLI_PATH", jli.path, 1)
+        if !minimal {
+            setenv("AME_SKIP_JNI_GLFW", "1", 1)
+        }
 
         // 转成 C 字符串，生命周期覆盖整个调用
         let cargs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
@@ -192,7 +223,9 @@ enum JVMBridge {
             free(dotPtr)
         }
 
-        trace("step3 args ready (" + String(args.count) + "), calling JLI_Launch")
+        trace("step3 args ready (" + String(args.count) + ", minimal=\(minimal)), calling JLI_Launch")
+        // HotSpot 必须接管这些信号；在调用前恢复默认，避免旧处理器/忽略状态影响 VM。
+        CrashCatcher.resetSignalsForJVM()
         var argv = cargs
         let rc = argv.withUnsafeMutableBufferPointer { buf -> Int32 in
             fn(Int32(args.count), buf.baseAddress,
@@ -200,7 +233,8 @@ enum JVMBridge {
                0, nil,
                UnsafePointer(fullPtr), UnsafePointer(dotPtr),
                nil, nil,
-               0, 0, 0, 0)
+               // javaargs=FALSE, cpwildcard=TRUE, javaw=FALSE, ergo=TRUE（同上游）
+               0, 1, 0, 1)
         }
         trace("step4 JLI_Launch returned " + String(rc))
         return Result(code: rc, message: rc == 0 ? "JVM 正常退出" : "JVM 返回 " + String(rc))
@@ -218,14 +252,13 @@ enum JVMBridge {
     }
 
 
-    // MARK: - 启动期探针（关键：必须在 SwiftUI 视图树建立之前跑）
+    // MARK: - 启动期探针（由 AppDelegate 在 runloop 起来后派到后台队列）
 
     static let probeFlagName = ".run-jvm-probe"
     static let probeResultName = "jvm-probe-result.txt"
 
-    /// 由 `FCLApp.init()` 调用。有标记就跑一次 FCLSmoke，结果落到 Documents。
-    /// 放在 init 里是因为 JVM 与 SwiftUI 不能同时活跃（否则撞
-    /// 「AppGraph.shared may only be set once」直接闪退）。
+    /// 由 AppDelegate 调用。有标记就跑一次 FCLSmoke，结果落到 Documents。
+    /// 当前是 headless 最小探针，可与 SwiftUI 外壳并存；完整图形 JVM 仍须 UI 退场。
     static func runProbeIfRequested() {
         let home = NSHomeDirectory()
         let flag = (home as NSString).appendingPathComponent("Documents/" + probeFlagName)
@@ -280,10 +313,8 @@ enum JVMBridge {
         guard let jar = Bundle.main.url(forResource: "fclcore-all", withExtension: "jar") else {
             return Result(code: -11, message: "包内没有 fclcore-all.jar")
         }
-        // 必须带 -XstartOnFirstThread：JVM 不知道主线程归属时，
-        // 初始化阶段会在错误线程调 UIKit，抛 'Must be called from the main thread.'
-        // 调用点本身在 FCLApp.init()（主线程），三个条件同时满足
-        // 最小模式：不碰图形栈，可在后台线程跑，主线程留给 runloop
+        // 干净基线：headless 最小模式，不带 -XstartOnFirstThread，不装任何 hook。
+        // 只跑纯 Java 的 FCLSmoke；若这里仍崩，优先查 JIT/TXM 与运行时加载。
         return launch(javaHome: javaHome, classpath: jar.path, mainClass: "FCLSmoke",
                       startOnFirstThread: false, minimal: true)
     }

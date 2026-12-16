@@ -1,0 +1,178 @@
+name: ios27-simulator
+
+# 仅手动触发：不参与 Release，不修改 GitHub Release。
+# 说明：GitHub-hosted macOS runner 单个 job 的硬上限是 6 小时（官方 limits），
+# 这里把 timeout-minutes 设为允许的最大值 360；job 完成后 runner 会立即回收。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios27-simulator-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios27-simulator:
+    # 官方 actions/runner-images 目录中 Xcode 27 的 YAML 标签；默认 Xcode 27.1 带 iOS 27.x Simulator runtime。
+    runs-on: xcode-27
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Runner 与虚拟化能力实况
+        run: |
+          set -o pipefail
+          {
+            echo "### Runner facts"
+            echo '```'
+            echo "hostname: $(hostname)"
+            sw_vers
+            uname -a
+            echo "arch: $(uname -m)"
+            echo "CPU: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)"
+            echo "RAM bytes: $(sysctl -n hw.memsize 2>/dev/null || true)"
+            echo "kern.hv_support: $(sysctl -n kern.hv_support 2>/dev/null || echo unavailable)"
+            echo "vmm_present: $(sysctl -n kern.hv_vmm_present 2>/dev/null || echo unavailable)"
+            echo "--- xcodebuild -version"
+            xcodebuild -version
+            echo "--- xcode-select -p"
+            xcode-select -p
+            echo '```'
+          } | tee runner-facts.txt
+          echo "--- sdks"
+          xcodebuild -showsdks | tee xcode-sdks.txt
+          echo "--- simulator runtimes"
+          xcrun simctl list runtimes | tee sim-runtimes.txt
+          xcrun simctl list runtimes -j > sim-runtimes.json
+          xcrun simctl list devicetypes -j > sim-devicetypes.json
+          {
+            echo "### Runner facts"
+            sed -n '/^```$/,/^```$/p' runner-facts.txt
+            echo '```text'
+            cat xcode-sdks.txt
+            echo '```'
+            echo '```text'
+            cat sim-runtimes.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 创建并启动 iOS 27 模拟器
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          runtimes = json.load(open('sim-runtimes.json', encoding='utf-8')).get('runtimes', [])
+          available = [r for r in runtimes if r.get('isAvailable', True) and r.get('platform') == 'iOS']
+          def ver(r):
+              return tuple(int(x) for x in re.findall(r'\d+', str(r.get('version', '0')))[:3])
+          ios27 = [r for r in available if str(r.get('version', '')).startswith('27.')]
+          print('Available iOS runtimes:', [(r.get('name'), r.get('version'), r.get('identifier')) for r in available])
+          if not ios27:
+              raise SystemExit('NO_IOS_27_RUNTIME: this runner image does not provide an iOS 27 simulator runtime')
+          rt = sorted(ios27, key=ver)[-1]
+          devs = json.load(open('sim-devicetypes.json', encoding='utf-8')).get('devicetypes', [])
+          # 优先选官方目录里 iOS 27.2 自带的全新设备类型，退而求其次任意 iPhone。
+          prefs = ['iPhone 17', 'iPhone 18 Pro', 'iPhone Air', 'iPhone 17e']
+          dev = None
+          for name in prefs:
+              dev = next((d for d in devs if d.get('name') == name), None)
+              if dev:
+                  break
+          if dev is None:
+              dev = next((d for d in devs if d.get('name', '').startswith('iPhone')), None)
+          if dev is None:
+              raise SystemExit('NO_IPHONE_SIM_DEVICE_TYPE')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write('SIM_RUNTIME_ID=' + rt['identifier'] + '\n')
+              f.write('SIM_RUNTIME_NAME=' + str(rt.get('name')) + '\n')
+              f.write('SIM_RUNTIME_VERSION=' + str(rt.get('version')) + '\n')
+              f.write('SIM_DEVICE_TYPE_ID=' + dev['identifier'] + '\n')
+              f.write('SIM_DEVICE_NAME=' + dev['name'] + '\n')
+          print('Selected runtime:', rt)
+          print('Selected device type:', dev)
+          PY
+          echo "runtime=$SIM_RUNTIME_NAME version=$SIM_RUNTIME_VERSION device=$SIM_DEVICE_NAME" | tee simulator-created.txt
+          UDID=$(xcrun simctl create "FCL-iOS27-Simulator-Test" "$SIM_DEVICE_TYPE_ID" "$SIM_RUNTIME_ID")
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "created UDID=$UDID" | tee -a simulator-created.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b | tee simulator-boot.txt
+          xcrun simctl list devices | tee simulator-list.txt
+          xcrun simctl io "$UDID" screenshot simulator-home.png
+          {
+            echo "### iOS 27 simulator"
+            echo "- runtime: \`$SIM_RUNTIME_NAME\` ($SIM_RUNTIME_VERSION)"
+            echo "- device: \`$SIM_DEVICE_NAME\`"
+            echo "- UDID: \`$UDID\`"
+            echo "- boot: succeeded"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 生成 Xcode 工程并编译模拟器 App
+        run: |
+          set -o pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen --version
+          xcodegen generate --spec project.yml
+          set +e
+          xcodebuild \
+            -project FCL.xcodeproj \
+            -scheme FCL \
+            -configuration Release \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build/SimDerivedData \
+            build 2>&1 | tee sim-build.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "(error:|BUILD SUCCEEDED|BUILD FAILED)" sim-build.log | tail -40 || true
+          exit $rc
+
+      - name: 安装并启动 App，取证 UI 与进程状态
+        run: |
+          set -euo pipefail
+          APP=$(find build/SimDerivedData/Build/Products -maxdepth 3 -name 'FCL.app' -type d | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          echo "$APP" > simulator-app-path.txt
+          lipo -info "$APP/FCL" | tee -a simulator-created.txt
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          ls -la "$APP" | tee simulator-app-contents.txt
+          xcrun simctl install "$SIM_UDID" "$APP"
+          xcrun simctl launch --terminate-running-process "$SIM_UDID" com.fcl.ios | tee simulator-launch.txt
+          sleep 6
+          xcrun simctl io "$SIM_UDID" screenshot simulator-app.png
+          xcrun simctl spawn "$SIM_UDID" launchctl list | grep -i 'com.fcl.ios' | tee simulator-process.txt || true
+          xcrun simctl spawn "$SIM_UDID" log show --last 30s --style compact --predicate 'process == "FCL"' > simulator-log.txt || true
+          echo "--- app log tail"
+          tail -40 simulator-log.txt || true
+          {
+            echo "### Simulator app smoke"
+            echo '```text'
+            cat simulator-launch.txt
+            echo '```'
+            cat simulator-process.txt 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传截图与日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios27-simulator-evidence
+          path: |
+            runner-facts.txt
+            xcode-sdks.txt
+            sim-runtimes.txt
+            sim-runtimes.json
+            simulator-created.txt
+            simulator-boot.txt
+            simulator-list.txt
+            simulator-home.png
+            simulator-app.png
+            simulator-app-path.txt
+            simulator-app-contents.txt
+            simulator-launch.txt
+            simulator-process.txt
+            simulator-log.txt
+            sim-build.log
+          if-no-files-found: warn

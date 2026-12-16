@@ -31,16 +31,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // 此时 UIApplication 还在初始化，libjvm 的补丁会以为"没有 UIApplication"
         // 而去创建第二个 → 'There can only be one UIApplication instance.'（多线程同时崩）。
         // 延到 runloop 起来之后再跑（Amethyst 也是在 ViewController 里起 JVM 的）。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            // 最小模式下 JVM 不碰 UIKit，可以放后台跑，主线程继续跑 runloop，
-            // 否则 iOS 的 HID 事件投递不到主线程会 abort
-            DispatchQueue.global(qos: .userInitiated).async {
-                // 起 JVM 前先把 IOKit 的 HID 注册 rebind 成 no-op，
-                // 否则 libjvm 初始化时会被 BackBoardServices 断言掉
-                _ = FCLPatchHIDRegistration()
-                JVMBridge.runProbeIfRequested()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                // 干净基线：不再安装 HID / dlsym / objc_exception / abort hook。
+                // 最小探针以 headless 模式运行，不碰图形栈，主线程继续跑 runloop。
+                // 只有 Documents/.run-jvm-probe 存在时才会真正进入 JVM。
+                DispatchQueue.global(qos: .userInitiated).async {
+                    JVMBridge.runProbeIfRequested()
+                }
             }
-        }
         return true
     }
 }
