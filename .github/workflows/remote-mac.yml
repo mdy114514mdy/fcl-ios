@@ -1,0 +1,93 @@
+name: remote-mac
+
+# 手动开启一台可持续约 4 小时的 GitHub-hosted macOS runner，通过 tmate 的
+# 出站反向 SSH 会话远程操作同一台机器：编译、建 iOS 27 Simulator、反复调试都在这里完成。
+# 不创建/修改任何 Release。GitHub-hosted 单 job 硬上限是 6 小时，4 小时在此范围内。
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: "Keep the macOS runner alive for this many minutes (default 240, GitHub hosted max 360)"
+        required: false
+        default: "240"
+        type: string
+      runner_label:
+        description: "macOS runner label"
+        required: false
+        default: "xcode-27"
+        type: string
+
+concurrency:
+  group: remote-mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  remote-mac:
+    runs-on: ${{ inputs.runner_label || 'xcode-27' }}
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Runner facts and base tools
+        run: |
+          set -o pipefail
+          {
+            echo "started_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            sw_vers
+            uname -a
+            echo "arch=$(uname -m)"
+            echo "hv_support=$(sysctl -n kern.hv_support 2>/dev/null || echo unavailable)"
+            echo "vmm_present=$(sysctl -n kern.hv_vmm_present 2>/dev/null || echo unavailable)"
+            xcodebuild -version
+            xcrun simctl list runtimes
+          } | tee remote-runner-facts.txt
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen --version | tee -a remote-runner-facts.txt
+
+      - name: Start persistent tmate SSH session
+        uses: mxschmitt/action-tmate@v3
+        with:
+          detached: true
+          limit-access-to-actor: false
+
+      - name: Publish tmate connection string for operator
+        run: |
+          set -uo pipefail
+          SOCK=""
+          for candidate in /tmp/tmate.sock /private/tmp/tmate.sock /Users/runner/tmate.sock; do
+            if [ -S "$candidate" ]; then SOCK="$candidate"; break; fi
+          done
+          echo "tmate socket: ${SOCK:-not-found}"
+          ls -la /tmp/*.sock /private/tmp/*.sock 2>/dev/null || true
+          if [ -z "$SOCK" ]; then
+            SOCK=$(find /tmp /private/tmp /Users/runner -maxdepth 3 -type s -name 'tmate*.sock' 2>/dev/null | head -1)
+          fi
+          if [ -z "$SOCK" ]; then echo "tmate sock not found"; ps aux | grep -i tmate || true; exit 1; fi
+          tmate -S "$SOCK" wait tmate-ready || true
+          tmate -S "$SOCK" display -p '#{tmate_ssh}' > tmate-ssh.txt
+          tmate -S "$SOCK" display -p '#{tmate_ssh_ro}' > tmate-ssh-ro.txt || true
+          tmate -S "$SOCK" display -p '#{tmate_web}' > tmate-web.txt || true
+          echo "SOCKET=$SOCK" >> "$GITHUB_ENV"
+          echo "TMATE_SSH=$(cat tmate-ssh.txt)"
+          echo "TMATE_SSH_B64=$(base64 < tmate-ssh.txt | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "TMATE_WEB=$(cat tmate-web.txt 2>/dev/null || true)"
+
+      - name: Keep the same runner alive and report heartbeat
+        run: |
+          set -euo pipefail
+          MINUTES="${{ inputs.duration_minutes || '240' }}"
+          case "$MINUTES" in (*[!0-9]*|'') echo "invalid duration_minutes=$MINUTES"; exit 1;; esac
+          [ "$MINUTES" -ge 1 ] && [ "$MINUTES" -le 360 ] || { echo "duration must be 1..360"; exit 1; }
+          START=$(date -u +%s)
+          DEADLINE=$((START + MINUTES * 60))
+          echo "REMOTE_READY_UTC=$(date -u -r "$START" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "REMOTE_DEADLINE_UTC=$(date -u -r "$DEADLINE" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          printf 'runner alive since %s UTC for %s minutes; deadline %s UTC\n' "$START" "$MINUTES" "$DEADLINE"
+          while [ "$(date -u +%s)" -lt "$DEADLINE" ]; do
+            remaining=$((DEADLINE - $(date -u +%s)))
+            printf '%s UTC heartbeat: runner alive, %ss remaining until planned end\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$remaining"
+            sleep 60
+          done
+          echo "planned remote lifetime elapsed; exiting cleanly"
