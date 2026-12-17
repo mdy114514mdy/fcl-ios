@@ -205,6 +205,7 @@ README.md / LICENSE / NOTICE
 | `Debug` 包主二进制很小、搜不到类名 | Xcode 16 Debug 生成 Previews stub + `FCL.debug.dylib` | 一律 `-configuration Release` 再验代码是否编入 |
 | Amethyst 运行时下载回 9 字节 `Not Found` | 上游改过 tag / asset 名 | CI 已改到 `release/Amethyst.ipa` 并加 `< 100 MB` 失败守卫 |
 | iOS 27.2 模拟器 App 启动即消失（已修） | 只有传统 AppDelegate、缺 `UIApplicationSceneManifest`；进程过 dyld 构造器后在 didFinish 前退出，无 `.ips` | `4c8fd65` 增加 `UIApplicationSceneManifest` 与 `SceneDelegate`，窗口创建/探针调度移入 scene；console-pty 与 pgrep 已验证存活 |
+| 给模拟器塞 macOS arm64 Temurin JDK 后探针 `code=-2` | dyld 报 `incompatible platform (have 'macOS', need 'iOS-simulator')`；设备版 Amethyst JDK 则是 platform=iOS，也不匹配模拟器 | `d714898` 的 `host_jdk_probe` 实验仅证明 `JVMBridge` 能干净返回 dlopen 错误；要真跑模拟器 JVM 需单独构建 iOS-simulator 平台 JDK，真机则用 bundled runtime IPA |
 | `Sources/JIT/README.md` 的判据写成 mmap | 该笔记停更在 CS_DEBUGGED 修正之前 | 以 `Sources/JIT/JITCapability.swift` 和 `Runtime/JITDiagProbe.swift` 的当前实现为准 |
 | 包里版本号像 0.1.0 | `project.yml` 的 `MARKETING_VERSION` 长期未随 tag 调整；版本以 GitHub tag / Release 为准 | 本轮只修文档，未改版本配置 |
 

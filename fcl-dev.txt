@@ -540,4 +540,14 @@ sha256   71edbd3fa52a6478a4cecf9a6d39999dd68c4d94bbb2ab1b5b258621f410f6cc
 - Release 仍冻结，最新公开包仅旧 v0.3.0-fishhook。README 已更新到模拟器修复状态；本文档为补记。
 - 通知用户：用户要求“修好jvm给他用toast发个通知”。**当前只修好外壳，未达通知条件；等真机拿到 code=0 + Java 已启动再发 toast。**
 
+---
+
+## 2026-12-17 · UIScene 修复后的设备构建通过；Simulator 注入宿主 JDK 只能走到 dlopen 平台拒绝
+
+- `build.yml` run `50037258949`（main `b5f092a`，含 UIScene `4c8fd65`）：`syntax` 与 `ios` 均 success。Artifacts 未过期：`FCL-release-ipa` id `17106503887` / 217,283,511 B / sha256 `7f6c5aae58f6ffc1b960cf32dc17c86954576433892d0831555c7f80ba69080c`；`FCL-unsigned-app` id `17107197735` / 222,031,037 B / sha256 `9eaf963a8b45f9eb0c18201ae5e6aaf9729a4dfe19b25961c9674dafc4957198`。尚未在真机安装，不等于 JVM 成功；未发 Release。
+- 新实验（提交 `d714898 experiment(sim): optional host macOS JDK injection to exercise JLI bridge [skip ci]`）：`ios27-simulator.yml` 新增手动输入 `host_jdk_probe`（默认 false）；`Scripts/sim_auto_probe.py` 在 true 时找宿主 arm64 macOS JDK（本次 Temurin 21.0.13.1），整目录复制到 Simulator `.app/runtime/java_runtimes/java-17-openjdk`，`codesign --force --deep --sign -` 重签。实测 run `50038103462` 全 job success，证据解包在本地 `work/ci-artifacts/run50038103462/`。
+- 结果：App 外壳仍正常存活；写 marker 重启后新 PID10561存活，`jvm-running.flag` 不存在，探针**干净返回 code=-2**，`jvm-smoke.log` 有 `[JVMBridge] step1 dlopen .../libjli.dylib`。错误原文关键：`tried: .../libjli.dylib (mach-o file, but incompatible platform (have 'macOS', need 'iOS-simulator'))`，耗时 6 ms。证明 dyld 明确拒绝 macOS 平台 JDK；macOS arm64 与 Simulator 同 CPU 架构不够，必须 platform=7 iOS-simulator 的定制运行库。设备 Amethyst JDK 是 platform=2 iOS，同样不能直接用于 Simulator。
+- 价值：验证了 `JVMBridge` 在找不到可用运行时/`dlopen` 失败时返回结构化错误且 App 不崩；`findJavaHome`、路径拼装、`CrashCatcher`/日志接线正常。没有取得 `code=0`/`Java 已启动`，**不能发完成 toast**。
+- 下一步只剩两条实证路径：①真机装带 Amethyst runtime 的 run50037258949 IPA 取日志；②做出面向 iOS Simulator SDK 的 arm64 JDK（或让有设备者跑）；宿主 macOS JDK 注入实验已证伪，不要重复。`host_jdk_probe` 默认关闭，仅保留作回归证据/未来换真 simulator JDK 的测试支架。
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
