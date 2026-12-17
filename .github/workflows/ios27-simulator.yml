@@ -11,6 +11,11 @@ on:
         required: false
         default: "xcode-27"
         type: string
+      host_jdk_probe:
+        description: "Bundle a host macOS arm64 JDK into the simulator app to exercise Swift JLI_Launch (experiment only)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ios27-simulator-${{ github.ref }}
@@ -151,6 +156,8 @@ jobs:
           exit $rc
 
       - name: 安装并启动 App，取证 UI 与进程状态
+        env:
+          SIM_BUNDLE_HOST_JDK: ${{ inputs.host_jdk_probe && '1' || '0' }}
         run: |
           set -euo pipefail
           APP=$(find build/SimDerivedData/Build/Products -maxdepth 3 -name 'FCL.app' -type d | head -1)

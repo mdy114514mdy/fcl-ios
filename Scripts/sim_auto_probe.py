@@ -6,7 +6,9 @@
 """
 import os
 import re
+import shutil
 import signal
+import glob
 import subprocess
 import sys
 import time
@@ -38,6 +40,41 @@ def run(label, args, timeout=30, show=True, tail=5000):
 print("SIM_APP_PROBE_START", time.strftime("%FT%TZ", time.gmtime()), "UDID", UDID, "APP_EXISTS", os.path.exists(APP), flush=True)
 if not os.path.exists(APP):
     sys.exit("FCL.app missing")
+
+
+def find_host_jdk():
+    """找一个 arm64 macOS JDK，仅用于 Simulator 里验证 Swift/JLI_Launch 桥接。"""
+    candidates = []
+    for line in subprocess.run(["java", "-XshowSettings:properties", "-version"], capture_output=True, text=True, timeout=20).stderr.splitlines():
+        if "java.home =" in line:
+            candidates.append(line.split("=", 1)[1].strip())
+    candidates += sorted(glob.glob("/Library/Java/JavaVirtualMachines/*/Contents/Home"), reverse=True)
+    candidates += sorted(glob.glob("/opt/homebrew/Cellar/openjdk*/*/libexec/openjdk.jdk/Contents/Home"), reverse=True)
+    for home in candidates:
+        jli = os.path.join(home, "lib/libjli.dylib")
+        jvm = os.path.join(home, "lib/server/libjvm.dylib")
+        if os.path.isfile(jli) and os.path.isfile(jvm):
+            return home
+    return None
+
+
+if os.environ.get("SIM_BUNDLE_HOST_JDK") == "1":
+    print("\n=== EXPERIMENT: bundle host macOS JDK into simulator app ===", flush=True)
+    jdk = find_host_jdk()
+    print("HOST_JDK", jdk, flush=True)
+    if not jdk:
+        sys.exit("no host macOS JDK with libjli/libjvm found")
+    run("host-java-version", [os.path.join(jdk, "bin/java"), "-version"], 20)
+    run("host-libjvm-file", ["file", os.path.join(jdk, "lib/server/libjvm.dylib")], 15)
+    target = os.path.join(APP, "runtime/java_runtimes/java-17-openjdk")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if os.path.exists(target):
+        shutil.rmtree(target)
+    tcopy = time.time()
+    shutil.copytree(jdk, target, symlinks=False)
+    print(f"copied host JDK -> {target} in {time.time()-tcopy:.1f}s", flush=True)
+    run("bundled-jli", ["ls", "-l", os.path.join(target, "lib/libjli.dylib")], 10)
+    run("re-sign-with-host-jdk", ["codesign", "--force", "--deep", "--sign", "-", APP], 90)
 
 run("bootstatus", ["xcrun", "simctl", "bootstatus", UDID, "-b"], 60, True, 800)
 run("plutil", ["plutil", "-lint", os.path.join(APP, "Info.plist")], 15)
