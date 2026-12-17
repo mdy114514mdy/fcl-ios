@@ -9,6 +9,7 @@ import re
 import shutil
 import signal
 import glob
+import struct
 import subprocess
 import sys
 import time
@@ -73,6 +74,48 @@ if os.environ.get("SIM_BUNDLE_HOST_JDK") == "1":
     tcopy = time.time()
     shutil.copytree(jdk, target, symlinks=False)
     print(f"copied host JDK -> {target} in {time.time()-tcopy:.1f}s", flush=True)
+    # 实验：把复制出来的 JDK 内所有 thin Mach-O 的 LC_BUILD_VERSION.platform
+    # 从 MACOS(1) 改为 IOSSIMULATOR(7)，重新 ad-hoc 签名后再交给 Simulator dyld。
+    # 只改副本、不改 runner 的原 JDK；这是可行性探针，不是可发布的真机 runtime。
+    patched_files = []
+    for dirpath, _, files in os.walk(target):
+        for fn in files:
+            path = os.path.join(dirpath, fn)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            try:
+                data = bytearray(open(path, "rb").read())
+                if len(data) < 32 or data[:4] != b"\xcf\xfa\xed\xfe":
+                    continue
+                ncmds = struct.unpack_from("<I", data, 16)[0]
+                off = 32
+                changed = 0
+                for _ in range(ncmds):
+                    if off + 24 > len(data):
+                        break
+                    cmd, sz = struct.unpack_from("<II", data, off)
+                    if sz < 8:
+                        break
+                    if cmd == 0x32 and off + 12 <= len(data):
+                        platform = struct.unpack_from("<I", data, off + 8)[0]
+                        if platform == 1:
+                            struct.pack_into("<I", data, off + 8, 7)
+                            changed += 1
+                    off += sz
+                if changed:
+                    open(path, "wb").write(data)
+                    patched_files.append(path)
+            except (OSError, struct.error):
+                continue
+    print(f"Mach-O platform MACOS->IOSSIMULATOR patched count={len(patched_files)}", flush=True)
+    for path in patched_files[:8]:
+        print("  patched", os.path.relpath(path, target), flush=True)
+    sign_fail = 0
+    for path in patched_files:
+        rc = subprocess.run(["codesign", "--force", "--sign", "-", path], capture_output=True, text=True, timeout=30).returncode
+        if rc != 0:
+            sign_fail += 1
+    print(f"re-signed patched Mach-O count={len(patched_files)-sign_fail} failures={sign_fail}", flush=True)
     run("bundled-jli", ["ls", "-l", os.path.join(target, "lib/libjli.dylib")], 10)
     run("re-sign-with-host-jdk", ["codesign", "--force", "--deep", "--sign", "-", APP], 90)
 
