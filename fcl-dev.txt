@@ -550,4 +550,14 @@ sha256   71edbd3fa52a6478a4cecf9a6d39999dd68c4d94bbb2ab1b5b258621f410f6cc
 - 价值：验证了 `JVMBridge` 在找不到可用运行时/`dlopen` 失败时返回结构化错误且 App 不崩；`findJavaHome`、路径拼装、`CrashCatcher`/日志接线正常。没有取得 `code=0`/`Java 已启动`，**不能发完成 toast**。
 - 下一步只剩两条实证路径：①真机装带 Amethyst runtime 的 run50037258949 IPA 取日志；②做出面向 iOS Simulator SDK 的 arm64 JDK（或让有设备者跑）；宿主 macOS JDK 注入实验已证伪，不要重复。`host_jdk_probe` 默认关闭，仅保留作回归证据/未来换真 simulator JDK 的测试支架。
 
+---
+
+## 2026-12-17 晚 · Simulator 注入宿主 JDK 的第二层实验：改 platform 仍缺 macOS Cocoa
+
+- 提交 `49e5fe2 experiment(sim): retarget copied host JDK Mach-O platform to IOSSIMULATOR for probe [skip ci]` 扩充 `host_jdk_probe`：复制 Temurin 21 arm64 到 Simulator `.app/runtime/java_runtimes/java-17-openjdk` 后，遍历副本里的 thin Mach-O，把 `LC_BUILD_VERSION.platform` 从 MACOS(1) 改成 IOSSIMULATOR(7)，再逐个 `codesign --force --sign -`。本次实测 patched count=72、re-signed 72、failures=0，整 App 重签 rc0。
+- run `50041612584`（49e5fe2）全 job success，证据在本地 `work/ci-artifacts/run50041612584/`（`simulator-probe.log` / `probe-copy.txt`）。App 外壳、Settings 对照、探针调度仍正常；写 marker 重启 PID10944存活。
+- 探针仍 **code=-2**，但错误已从 platform incompatible 变为：`Library not loaded: /System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa`，引用者 libjli.dylib；iOS Simulator RuntimeRoot 内无 Cocoa.framework，macOS 的该框架不在文件系统（dyld cache）。`jvm-running.flag` 不存在、无 FCL `.ips`；证明 JLI 还没进入，错误被 JVMBridge 正确写回。
+- 结论：宿主 macOS JDK 不是可行替代；仅改 platform 不够，它硬依赖 macOS 专有框架。`host_jdk_probe` 保持默认 false，仅作回归/负证据，不要再沿“给 macOS JDK 改标记”投入。真实验证仍需：真机 bundled Amethyst runtime IPA（run50037258949 artifacts 可用）或从 OpenJDK 源码为 `arm64-apple-ios-simulator` 编出真正依赖模拟器框架的 runtime（仓库搜索未发现现成可用的 iOS Simulator JRE，只有极简 spike）。
+- 本机仍无 USB Apple 设备；JVM 启动成功率证据未取得，不发完成 toast。目标保持 active；下一轮若有真机日志优先分析，无新证据时不要重复已证伪的宿主 JDK 实验。
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入
