@@ -510,4 +510,34 @@ sha256   71edbd3fa52a6478a4cecf9a6d39999dd68c4d94bbb2ab1b5b258621f410f6cc
 - `ios27-simulator.yml` 仍保留为纯调度探针；其首轮失败是 runner 无默认 xcode-27/选到特化 runtime/GITHUB_ENV 同 step 未 source，已在 `9707a32`、`ddadb9c`、`0be95ad` 等修正，后续远程 run 证明 boot 可行；不要再把 `macos-26` 当 iOS27（它只有 Xcode26.x/iOS26.5）。
 - 下一步：① 在真机装干净基线的 bundled runtime CI artifact，取新日志确认去掉 hook 后的真实表现；② 在模拟器用 console-pty/crash log 修早退；③ 若要真“iOS27 虚拟机”而非 Simulator，GitHub 托管 runner 不支持嵌套虚拟化，需自托管 Mac 或实体设备；④ JVM 验证通过前仍由用户拍板才发 Release。
 
+---
+
+## 2026-12-16 晚 · iOS 27.2 Simulator 早退定位并修复（4c8fd65）；JVM 真机仍待验
+
+### 结论
+- **App 外壳已能在 iOS 27.2 Simulator 持续运行**；**真实 JVM 启动仍未验证通过**。模拟器产物没带 JDK，探针走到 `code=-10 包内没有 java_runtimes` 是正确接线，不是 JVM 成功。
+
+### 排查链（证据都在本地 `work/ci-artifacts/`，GitHub run 见下）
+1. run `49804834515`（`f1e1f58`）：xcode-27 / macOS27.0.1 / Xcode27.1，新建 iPhone17+iOS27.2。Release simulator 编译 `BUILD SUCCEEDED`、install rc0；`simctl launch` 返回 PID 7197，但 `pgrep` 查不到、进程秒退。console 只有 `com.fcl.ios: 7197`。App 的 `Documents/boot-trace.log` 不存在。系统 Settings 对照另测（下轮）可稳定存活，排除模拟器完全不可用。
+2. run `49809539541`（`14eb5b4`）：在 `App/EntitlementProbe.m` 加 `#if TARGET_OS_SIMULATOR __attribute__((constructor))` pre-main 探针，往 stderr 与 Documents/boot-trace.log 写 `[FCLPreMain] constructor pid=...`；`Scripts/sim_auto_probe.py` 用 `--console-pty` 输出重定向文件 + `Popen(start_new_session=True)` + 超时 `os.killpg`，并先启动 `com.apple.Preferences` 对照。结果：Settings pid10834 pgrep 可见并可 terminate；FCL 只输出 `[FCLPreMain] constructor pid=11055`，boot-trace 只有这一行，仍无 didFinish 日志/.ips。说明 dyld 已加载并执行 ObjC 构造器，但在进入 `application(_:didFinishLaunching)` 前退出。codesign --verify --deep --strict rc0；二进制 arm64，无链接错误。
+3. **修复 `4c8fd65 fix(ui): adopt UIScene lifecycle for simulator launch`**：Info.plist 增加 `UIApplicationSceneManifest`（`UIApplicationSupportsMultipleScenes=false`，`UIWindowSceneSessionRoleApplication` 默认配置，`UISceneDelegateClassName=$(PRODUCT_MODULE_NAME).SceneDelegate`）；新增 `Sources/App/SceneDelegate.swift`：`scene(_:willConnectTo:)` 里 `UIWindow(windowScene:)` + `UIHostingController(rootView: RootView().preferredColorScheme(.light))` + `makeKeyAndVisible`。`AppDelegate` 只保留 didFinish 与 `static scheduleProbeIfNeeded(after:)`，窗口创建与延迟1s的后台 JVM 探针调度从 AppDelegate 移到 SceneDelegate。诊断构造器/`AppDelegate.bootTrace` 暂时保留在代码，能给后继者取证。
+4. **验证 run `49813397734`（4c8fd65）success**：artifact `ios27-simulator-evidence`（本地解包 `work/ci-artifacts/run49813397734/`）。console-pty：
+   ```
+   [FCLPreMain] constructor pid=8622
+   [FCLApp] didFinishLaunching enter pid=8622 bundle=com.fcl.ios
+   [FCLApp] didFinishLaunching return true
+   [FCLApp] SceneDelegate willConnectTo enter
+   [FCLApp] RootView created
+   [FCLApp] SceneDelegate window made key and visible
+   ... -canOpenURL: failed for URL: "stikdebug://" ... -10814   // 模拟器未装 StikDebug，预期
+   [FCLApp] probe queue enter / exit
+   ```
+   `pgrep -fl FCL.app/FCL` 多次看到同一 PID8622（>31s），`simctl terminate` rc0。console 的 rc=-9 只是脚本超时杀自己启动的 xcrun attach，不是 App 崩溃。随后写 Documents/.run-jvm-probe 重启：新 PID9754 pgrep 存活；`jvm-probe-result.txt` = `code=-10 包内没有 java_runtimes 耗时 0 ms`；`jvm-running.flag` 不存在，boot-trace 追加第二次启动全链。
+
+### 现状与下一步
+- 真机 JVM：本机未检测到 USB Apple 设备；设备版 Amethyst JDK (`LC_BUILD_VERSION platform=2` iOS) 不是 Simulator 切片（platform=7），裸模拟器构建也不自动带 runtime。要验证真 JVM：拿包含 bundled runtime 的**真机 IPA**安装后从自检页触发探针，取 `jvm-smoke.log`/`.ips`；或另建真正 iOS-Simulator 平台可用的 JVM runtime（非简单拷贝设备 dylib）。不要用模拟器 -10 当 JVM 已修。
+- 设备 Release 构建需在 UIScene 改动后重跑 build.yml 确认（simulator 编译已过；真机尚未复测）。
+- Release 仍冻结，最新公开包仅旧 v0.3.0-fishhook。README 已更新到模拟器修复状态；本文档为补记。
+- 通知用户：用户要求“修好jvm给他用toast发个通知”。**当前只修好外壳，未达通知条件；等真机拿到 code=0 + Java 已启动再发 toast。**
+
 每次工作后往fcl-dev.txt中追加内容，告诉后来的ai自己已经干了什么，以及往后要怎么做，每次写入还要在结尾将这句话写入

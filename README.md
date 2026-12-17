@@ -4,7 +4,7 @@
 
 本项目是 [FCL-Team/FoldCraftLauncher](https://github.com/FCL-Team/FoldCraftLauncher)（GPL-3.0）的衍生作品，上游基线 commit `6ab23bd`（v1.3.4.9，2026-11-29）。非官方项目，与 FCL-Team、Mojang、Microsoft 无隶属关系。
 
-> 状态快照：**2026-12-16**，对应 `main` 分支的干净基线 `885a2e2`（其后为 CI/远程调试工作流提交）。项目仍在开发中，**目前没有能进入游戏的可安装版本**。
+> 状态快照：**2026-12-16**，`main` 已包含干净基线 `885a2e2` 与 UIScene 启动修复 `4c8fd65`（其后为文档/诊断提交）。项目仍在开发中，**目前没有能进入游戏的可安装版本**。
 
 ## 当前状态
 
@@ -17,7 +17,7 @@
 | 主页与 3D 皮肤 | ✅ | 按上游布局/配色/相机/UV/动画转译；`v0.2.0-skin` 起可装机查看 |
 | 离线账户 | ✅ | 本地新增/选择/删除，UUID 按 `MD5("OfflinePlayer:<name>")` 置 v3 位；存于 `UserDefaults` |
 | 微软 / 外置登录 | ⚠️ 仅入口 | 已有三入口 UI；真正走完 OAuth / authlib-injector 依赖 fclcore token 体系接入，尚未完成 |
-| iOS 进程内启动 JVM | ⚠️ **当前卡点** | 2026-12-16 已拆除全部 HID/dlsym/objc_exception/abort hook，回到纯 JVM 探针基线；Release 交叉编译通过，**真机启动尚未验证成功**；iOS 27.2 模拟器里 App 启动即退出，待继续排查 |
+| iOS 进程内启动 JVM | ⚠️ **当前卡点** | 2026-12-16 已拆除全部 HID/dlsym/objc_exception/abort hook，回到纯 JVM 探针基线；Release 交叉编译通过，**真机 JVM 启动尚未验证成功**。iOS 27.2 模拟器外壳已修复并能持续运行，探针正确返回 `-10 包内没有 java_runtimes`（模拟器产物未带 JDK） |
 | Swift 调用 fclcore 下载/安装 | ❌ 未接 | iOS 目前只跑最小探针 `FCLSmoke`，没有调用 `FCLBootstrap` 的 install / command |
 | 游戏渲染、输入、虚拟按键 | ❌ 未接 | GLFW / LWJGL / OpenGL 游戏链路尚未打通 |
 | 从 App 内下载并进入 MC | ❌ 未完成 | 当前只是启动器外壳、核心库与运行时基础设施 |
@@ -30,7 +30,7 @@
 - full 模式按上游 Amethyst 改为 Java 8 / Java 17+ 两套 cacio 配置：17+ 使用 `com.github.caciocavallosilano.*`、完整的 `--add-exports/--add-opens` 与 `-Xbootclasspath/a`；设置 `LD_LIBRARY_PATH=""`、`INTERNAL_JLI_PATH`、`AME_SKIP_JNI_GLFW`；`JLI_Launch` 末四个开关改为 `FALSE, TRUE, FALSE, TRUE`。
 - 上游源码与打包二进制对照说明：Amethyst 的 JDK 是 `--enable-headless-only` 的 iOS 定制构建，`libawt_xawt` 是空实现桩；`java-17/21/25` 的 `libjvm` 不链接 UIKit/AppKit/IOKit。之前把问题直接归为“libjvm 必调 HID”缺少证据，而 dlsym 子串拦截会误伤 `hidden` 等符号，吞异常/把 abort 改成 pthread_exit 都会破坏 JVM 状态。
 - **GitHub Actions 证据**：`build` run `49776303440`（`885a2e2`）的 `syntax` 与 `ios` Release 编译/打包均 success；这只证明编译打包。
-- **iOS 27.2 模拟器证据**：`xcode-27` 托管 runner 为 macOS 27.0.1 / Xcode 27.1 / Apple M1 Virtual，`kern.hv_support=0`。用新建 iPhone 17 + iOS 27.2 模拟器验证：Release 模拟器编译 `BUILD SUCCEEDED`（130.3 s）、安装 rc=0（27.5 s）、`simctl launch` 返回 PID；但进程在 2 s 内已消失，写 `.run-jvm-probe` 后重启同样退出，无 `jvm-probe-result.txt` / `jvm-smoke.log`，未捕获到 `.ips`。这是当前待修的现象；且模拟器不是真机，不能验证 arm64 设备 JDK/JIT/HID 行为。
+- **iOS 27.2 模拟器：早退已修**。`xcode-27` 托管 runner 为 macOS 27.0.1 / Xcode 27.1 / Apple M1 Virtual，`kern.hv_support=0`。系统 Settings 对照可稳定存活；FCL 原先只跑到 ObjC pre-main 构造器，未进 `didFinishLaunching`。补上 `UIApplicationSceneManifest` + `Sources/App/SceneDelegate.swift` 后，run `49813397734`（`4c8fd65`）实测 `BUILD SUCCEEDED`、`simctl install` rc=0、console-pty 输出 pre-main → `didFinishLaunching` → `SceneDelegate window made key and visible`，PID 8622 持续存活超过 31 秒并被正常 terminate。写 `.run-jvm-probe` 后重启，新 PID 9754 存活，`jvm-probe-result.txt` 写入 `code=-10 包内没有 java_runtimes 耗时 0 ms`，`jvm-running.flag` 不存在。模拟器仍不是真机，不能验证 arm64 设备 JDK/JIT/HID。
 
 真机触发方式：自检页点「运行 JVM 探针」→ 上滑完全杀掉 App → 重新打开。探针由 `AppDelegate` 在 runloop 启动 1 秒后派到后台队列执行，只有 `Documents/.run-jvm-probe` 存在时才跑。
 
@@ -168,7 +168,7 @@ App/                         Info.plist、FCL.entitlements、Bridging-Header.h
   EntitlementProbe.m         get-task-allow 与 CS_DEBUGGED 的 ObjC 探针
   fishhook/                  第三方 fishhook（BSD 许可，当前无调用方；HIDPatch 已删除）
 Sources/
-  App/                       @main AppDelegate、RootView、SwiftUI 外壳
+  App/                       @main AppDelegate、SceneDelegate、RootView、SwiftUI 外壳
   Core/                      Models、AppState（运行时状态/实例状态）
   JIT/                       JITCapability、StikDebugBridge、JITManager、JITFailure、协议笔记
   Runtime/                   JDKProbe、JITDiagProbe、RuntimeLocator
@@ -204,7 +204,7 @@ README.md / LICENSE / NOTICE
 | JVM 与 SwiftUI 同时活跃时崩 `AppGraph.shared may only be set once` | 完整 JVM/AWT 会建 UI 或占住线程 0，与 SwiftUI 生命周期冲突 | 当前仅做最小 headless 探针；真启动游戏必须做「界面完全退场、JVM 接管」 |
 | `Debug` 包主二进制很小、搜不到类名 | Xcode 16 Debug 生成 Previews stub + `FCL.debug.dylib` | 一律 `-configuration Release` 再验代码是否编入 |
 | Amethyst 运行时下载回 9 字节 `Not Found` | 上游改过 tag / asset 名 | CI 已改到 `release/Amethyst.ipa` 并加 `< 100 MB` 失败守卫 |
-| iOS 27.2 模拟器 `simctl launch` 返回 PID 但 2 s 内消失 | 待定位；模拟器无 arm64 设备 JDK 切片，也未捕获到 `.ips` | 先拿 `simctl launch --console-pty` / 系统 crash log；真机探针要用 bundled runtime 的 CI IPA 验证 |
+| iOS 27.2 模拟器 App 启动即消失（已修） | 只有传统 AppDelegate、缺 `UIApplicationSceneManifest`；进程过 dyld 构造器后在 didFinish 前退出，无 `.ips` | `4c8fd65` 增加 `UIApplicationSceneManifest` 与 `SceneDelegate`，窗口创建/探针调度移入 scene；console-pty 与 pgrep 已验证存活 |
 | `Sources/JIT/README.md` 的判据写成 mmap | 该笔记停更在 CS_DEBUGGED 修正之前 | 以 `Sources/JIT/JITCapability.swift` 和 `Runtime/JITDiagProbe.swift` 的当前实现为准 |
 | 包里版本号像 0.1.0 | `project.yml` 的 `MARKETING_VERSION` 长期未随 tag 调整；版本以 GitHub tag / Release 为准 | 本轮只修文档，未改版本配置 |
 
@@ -212,7 +212,7 @@ CI 规则：macOS job 排队超过约 72 秒仍没分到 runner 就取消重试�
 
 ## 路线图
 
-1. **当前**：用 bundled runtime 的干净基线 IPA 在真机取 `jvm-smoke.log` / `.ips`；同时在模拟器查清启动即退原因（控制台输出/崩溃报告）。真机通过后再谈 Swift 接 fclcore。
+1. **当前**：模拟器外壳与探针调度已验证；下一步用 bundled runtime 的干净基线 IPA 在**真机**取 `jvm-smoke.log` / `.ips`，确认真实 JVM 能否启动。模拟器产物不带设备 JDK，不用于判断 JVM 成功。
 2. 把 `FCLBootstrap` 的 `selfcheck / install / command` 接到 Swift 侧，完成实机下载、补全 assets、组装启动参数。
 3. 做「SwiftUI 退场、JVM 接管 thread 0」的架构切换，目标进入 Minecraft 1.20.1 主菜单。
 4. 接渲染（GLFW/LWJGL/OpenGL 桥）、输入与虚拟按键、微软/外置登录，最后才是可对外发布的新版本。
